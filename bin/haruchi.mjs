@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// worklog 명령.
+// haruchi 명령.
 //   install                 이 컴퓨터에 설치 (저절로 뜨기, Claude Code 연결, 캘린더 열기)
 //   uninstall               설치한 것 되돌리기 (기록은 남김)
 //   update                  새 버전 받기
@@ -23,6 +23,8 @@ process.emit = function (name, data, ...rest) {
 };
 
 const [cmd, ...rest] = process.argv.slice(2);
+// 예전 이름으로 설치한 컴퓨터라면 새 폴더를 만들기 전에 기록부터 옮긴다.
+const moved = cmd === 'install' ? await (await import('../src/legacy.mjs')).adoptLegacy() : null;
 const cfg = loadConfig();
 ensureDirs();
 const dayArg = () => (isDay(rest[0]) ? rest.shift() : today(cfg.dayStartsAt));
@@ -31,7 +33,7 @@ const fail = (e) => { console.error(e?.message ?? String(e)); process.exit(1); }
 
 try {
   switch (cmd) {
-    case 'install': { const m = await import('../src/install.mjs'); say(await m.install({ here: rest.includes('--here'), open: !rest.includes('--no-open') })); break; }
+    case 'install': { const m = await import('../src/install.mjs'); say([moved, ...(await m.install({ here: rest.includes('--here'), open: !rest.includes('--no-open') }))].filter(Boolean)); break; }
     case 'uninstall': { const m = await import('../src/install.mjs'); say(await m.uninstall()); break; }
     case 'update': { const m = await import('../src/install.mjs'); say(await m.update()); break; }
     case 'start': { const m = await import('../src/install.mjs'); const r = await m.start(); say(r.already ? `이미 떠 있어요: ${r.url}` : `캘린더를 띄웠어요: ${r.url}`); break; }
@@ -82,6 +84,6 @@ try {
     case 'serve': { const { serve } = await import('../src/server.mjs'); serve(cfg); break; }
     case 'mcp': { const { runMcp } = await import('../src/mcp.mjs'); runMcp(); break; }
     default:
-      say('쓰는 법: worklog install | uninstall | update | open | start | stop | status | serve | collect | material | summarize | save | mcp  [날짜 YYYY-MM-DD]');
+      say('쓰는 법: haruchi install | uninstall | update | open | start | stop | status | serve | collect | material | summarize | save | mcp  [날짜 YYYY-MM-DD]');
   }
 } catch (e) { fail(e); }

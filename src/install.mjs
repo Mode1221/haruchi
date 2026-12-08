@@ -1,5 +1,5 @@
 // 설치, 지우기, 뒤에서 띄우기, 새 버전 받기.
-// 설치하면 프로그램을 ~/.worklog/app 에 두고, 컴퓨터를 켤 때 저절로 뜨게 하고, Claude Code에 연결을 등록한다.
+// 설치하면 프로그램을 ~/.haruchi/app 에 두고, 컴퓨터를 켤 때 저절로 뜨게 하고, Claude Code에 연결을 등록한다.
 import { execFileSync, execSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, platform, tmpdir } from 'node:os';
@@ -13,7 +13,7 @@ const PARTS = ['bin', 'src', 'package.json', 'README.md', 'LICENSE'];
 const WIN = platform() === 'win32';
 const MAC = platform() === 'darwin';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const scriptOf = (dir) => join(dir, 'bin', 'worklog.mjs');
+const scriptOf = (dir) => join(dir, 'bin', 'haruchi.mjs');
 const pkgOf = (dir) => { try { return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')); } catch { return {}; } };
 export const versionOf = (dir = SELF) => pkgOf(dir).version ?? '?';
 const q = (s) => (WIN ? `"${s}"` : `'${String(s).replace(/'/g, `'\\''`)}'`);
@@ -28,13 +28,13 @@ export function cleanEnv() {
 // ---- 떠 있는지 보기, 띄우기, 끄기 ----
 const base = () => `http://127.0.0.1:${loadConfig().port}`;
 // 캘린더는 이 계정의 열쇠를 가진 요청에만 답한다.
-const key = () => ({ 'content-type': 'application/json', 'x-worklog': '1', 'x-worklog-key': getToken() });
+const key = () => ({ 'content-type': 'application/json', 'x-haruchi': '1', 'x-haruchi-key': getToken() });
 
 export async function ping() {
   try {
     const r = await fetch(`${base()}/api/ping`, { headers: key(), signal: AbortSignal.timeout(1500) });
     const j = await r.json().catch(() => ({}));
-    return j.app === 'worklog' ? j : { other: true };
+    return j.app === 'haruchi' ? j : { other: true };
   } catch { return null; }
 }
 
@@ -73,15 +73,15 @@ export function openBrowser(url) {
 
 // ---- 컴퓨터를 켤 때 저절로 뜨기 ----
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
-const PLIST = join(homedir(), 'Library', 'LaunchAgents', 'local.worklog.plist');
-const DESKTOP = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'autostart', 'worklog.desktop');
+const PLIST = join(homedir(), 'Library', 'LaunchAgents', 'local.haruchi.plist');
+const DESKTOP = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'autostart', 'haruchi.desktop');
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export function autostartOn(dir) {
   const node = process.execPath;
   const script = scriptOf(dir);
   if (WIN) {
-    execFileSync('reg', ['add', RUN_KEY, '/v', 'worklog', '/t', 'REG_SZ', '/d', `"${node}" "${script}" start`, '/f'], { stdio: 'ignore' });
+    execFileSync('reg', ['add', RUN_KEY, '/v', 'haruchi', '/t', 'REG_SZ', '/d', `"${node}" "${script}" start`, '/f'], { stdio: 'ignore' });
     return 'Windows 시작 프로그램';
   }
   if (MAC) {
@@ -89,7 +89,7 @@ export function autostartOn(dir) {
     writeFileSync(PLIST, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>local.worklog</string>
+  <key>Label</key><string>local.haruchi</string>
   <key>ProgramArguments</key><array><string>${xml(node)}</string><string>${xml(script)}</string><string>start</string></array>
   <key>RunAtLoad</key><true/>
 </dict></plist>
@@ -97,13 +97,13 @@ export function autostartOn(dir) {
     return 'macOS 로그인 항목(LaunchAgent)';
   }
   mkdirSync(join(DESKTOP, '..'), { recursive: true });
-  writeFileSync(DESKTOP, `[Desktop Entry]\nType=Application\nName=worklog\nExec="${node}" "${script}" start\nX-GNOME-Autostart-enabled=true\n`);
+  writeFileSync(DESKTOP, `[Desktop Entry]\nType=Application\nName=haruchi\nExec="${node}" "${script}" start\nX-GNOME-Autostart-enabled=true\n`);
   return '로그인할 때 자동 실행(autostart)';
 }
 
 export function autostartOff() {
   try {
-    if (WIN) execFileSync('reg', ['delete', RUN_KEY, '/v', 'worklog', '/f'], { stdio: 'ignore' });
+    if (WIN) execFileSync('reg', ['delete', RUN_KEY, '/v', 'haruchi', '/f'], { stdio: 'ignore' });
     else rmSync(MAC ? PLIST : DESKTOP, { force: true });
   } catch { /* 등록된 적이 없으면 그대로 둔다 */ }
 }
@@ -112,10 +112,10 @@ export function autostartOff() {
 const sh = (cmd, opt = {}) => execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: 40000, env: cleanEnv(), windowsHide: true, ...opt });
 export const hasClaude = () => { try { sh('claude --version'); return true; } catch { return false; } };
 export const claudeLoggedIn = () => { try { return JSON.parse(sh('claude auth status')).loggedIn === true; } catch { return null; } };
-export function mcpOff() { try { sh('claude mcp remove --scope user worklog'); } catch { /* 없으면 그대로 */ } }
+export function mcpOff() { try { sh('claude mcp remove --scope user haruchi'); } catch { /* 없으면 그대로 */ } }
 export function mcpOn(dir) {
   mcpOff();
-  sh(`claude mcp add --scope user worklog -- ${q(process.execPath)} ${q(scriptOf(dir))} mcp`);
+  sh(`claude mcp add --scope user haruchi -- ${q(process.execPath)} ${q(scriptOf(dir))} mcp`);
 }
 
 // ---- 새 버전 받기 ----
@@ -129,7 +129,7 @@ async function download(slug) {
   if (!slug) throw new Error('받아 올 곳이 적혀 있지 않아요.');
   const res = await fetch(`https://codeload.github.com/${slug}/tar.gz/refs/heads/main`, { signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`새 버전을 받지 못했어요 (${res.status}).`);
-  const tmp = mkdtempSync(join(tmpdir(), 'worklog-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'haruchi-'));
   const tgz = join(tmp, 'app.tgz');
   const out = join(tmp, 'x');
   mkdirSync(out);

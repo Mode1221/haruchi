@@ -24,12 +24,12 @@ const CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-i
 const json = (res, code, body) => { res.writeHead(code, { ...SAFE, 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); };
 const html = (res, code, body, extra = {}) => { res.writeHead(code, { ...SAFE, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP, ...extra }); res.end(body); };
 
-const LOCKED = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>업무 캘린더</title>
+const LOCKED = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>하루치</title>
 <style>body{margin:0;background:#f5f4f0;color:#2b2a27;font:14px/1.6 "Pretendard","Malgun Gothic",system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
 div{background:#fff;border:1px solid #e7e4dd;border-radius:16px;padding:22px 26px;max-width:460px}h1{font-size:16px;margin:0 0 8px}code{background:#f3f1ec;border-radius:6px;padding:2px 6px;word-break:break-all}a{color:#3d7a6c}</style>
 <div><h1>이 브라우저에서는 아직 열 수 없어요</h1>
-<p>업무 캘린더는 설치한 계정만 볼 수 있어요. 터미널에서 아래 명령을 한 번 돌리면 이 브라우저에서 열려요.</p>
-<p><code>node ~/.worklog/app/bin/worklog.mjs open</code></p>
+<p>하루치는 설치한 계정만 볼 수 있어요. 터미널에서 아래 명령을 한 번 돌리면 이 브라우저에서 열려요.</p>
+<p><code>node ~/.haruchi/app/bin/haruchi.mjs open</code></p>
 <p>방금 열었는데 이 화면이 보이면 <a href="/">다시 열기</a>를 눌러 주세요.</p></div></html>`;
 
 function readBody(req) {
@@ -59,8 +59,8 @@ export function serve(cfg0 = loadConfig()) {
   const origins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]);
   const token = Buffer.from(getToken());
   const same = (v) => { const b = Buffer.from(String(v ?? '')); return b.length === token.length && timingSafeEqual(b, token); };
-  const cookieOf = (req) => /(?:^|;\s*)worklog_k=([a-f0-9]+)/.exec(req.headers.cookie ?? '')?.[1];
-  const authed = (req) => same(cookieOf(req)) || same(req.headers['x-worklog-key']);
+  const cookieOf = (req) => /(?:^|;\s*)haruchi_k=([a-f0-9]+)/.exec(req.headers.cookie ?? '')?.[1];
+  const authed = (req) => same(cookieOf(req)) || same(req.headers['x-haruchi-key']);
   const codes = new Map(); // 한 번 쓰고 버리는 입장 번호. 주소창과 방문 기록에 열쇠가 남지 않게 한다.
 
   const server = createServer(async (req, res) => {
@@ -69,18 +69,18 @@ export function serve(cfg0 = loadConfig()) {
       if (!origins.has(`http://${req.headers.host}`)) return json(res, 403, { error: 'forbidden' });
       if (req.method === 'POST') {
         const o = req.headers.origin;
-        if ((o && !origins.has(o)) || req.headers['x-worklog'] !== '1') return json(res, 403, { error: 'forbidden' });
+        if ((o && !origins.has(o)) || req.headers['x-haruchi'] !== '1') return json(res, 403, { error: 'forbidden' });
       } else if (req.method !== 'GET') return json(res, 405, { error: 'method' });
       const url = new URL(req.url, `http://${req.headers.host}`);
 
       // 열쇠 없이 되는 것은 둘뿐이다: 떠 있는지 묻기, 입장 번호로 들어오기.
-      if (req.method === 'GET' && url.pathname === '/api/ping') return json(res, 200, authed(req) ? { app: 'worklog', version: VERSION, dir: ROOT } : { app: 'worklog', version: VERSION });
+      if (req.method === 'GET' && url.pathname === '/api/ping') return json(res, 200, authed(req) ? { app: 'haruchi', version: VERSION, dir: ROOT } : { app: 'haruchi', version: VERSION });
       if (req.method === 'GET' && url.pathname === '/enter') {
         const c = url.searchParams.get('c') ?? '';
         const until = codes.get(c);
         codes.delete(c);
         if (!until || until < Date.now()) return html(res, 403, LOCKED);
-        return html(res, 302, '', { location: '/', 'set-cookie': `worklog_k=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` });
+        return html(res, 302, '', { location: '/', 'set-cookie': `haruchi_k=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` });
       }
       if (!authed(req)) return req.method === 'GET' && url.pathname === '/' ? html(res, 401, LOCKED) : json(res, 401, { error: '열쇠가 없어요.' });
 
@@ -179,7 +179,7 @@ export function serve(cfg0 = loadConfig()) {
     process.exit(1);
   });
   server.listen(port, '127.0.0.1', () => {
-    console.log(`업무 캘린더: http://127.0.0.1:${port}`);
+    console.log(`하루치: http://127.0.0.1:${port}`);
     setInterval(tick, 30e3).unref?.();
     tick();
   });

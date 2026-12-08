@@ -1,4 +1,4 @@
-// 하루치 기록을 파일 하나로 둔다: ~/.worklog/days/2026-12-08.json
+// 하루치 기록을 파일 하나로 둔다: ~/.haruchi/days/2026-12-08.json
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CACHE_DIR, DAYS_DIR, ensureDirs } from './config.mjs';

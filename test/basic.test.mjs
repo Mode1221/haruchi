@@ -45,7 +45,7 @@ const sample = () => {
 const fake = `"${process.execPath}" "${fileURLToPath(new URL('../fixtures/fake-claude.mjs', import.meta.url))}"`;
 
 test('이 컴퓨터의 Claude Code 로 정리: 기록을 표준 입력으로 넘기고, 군말을 떼고 첫 줄부터 남긴다', async () => {
-  process.env.WORKLOG_CLAUDE_BIN = fake;
+  process.env.HARUCHI_CLAUDE_BIN = fake;
   delete process.env.FAKE_CLAUDE_FAIL;
   const r = await summarize(sample(), { summarizer: 'claude-cli', detail: 'titles' });
   assert.equal(r.ok, true);
@@ -54,7 +54,7 @@ test('이 컴퓨터의 Claude Code 로 정리: 기록을 표준 입력으로 넘
 });
 
 test('Claude Code 에 로그인이 안 되어 있으면 고칠 방법을 알려 준다', async () => {
-  process.env.WORKLOG_CLAUDE_BIN = fake;
+  process.env.HARUCHI_CLAUDE_BIN = fake;
   process.env.FAKE_CLAUDE_FAIL = '1';
   await assert.rejects(() => summarize(sample(), { summarizer: 'claude-cli', detail: 'titles' }), /\/login/);
   delete process.env.FAKE_CLAUDE_FAIL;

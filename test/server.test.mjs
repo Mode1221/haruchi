@@ -10,16 +10,16 @@ import { fileURLToPath } from 'node:url';
 
 const PORT = 4791;
 const base = `http://127.0.0.1:${PORT}`;
-const home = mkdtempSync(join(tmpdir(), 'worklog-test-'));
-const bin = fileURLToPath(new URL('../bin/worklog.mjs', import.meta.url));
+const home = mkdtempSync(join(tmpdir(), 'haruchi-test-'));
+const bin = fileURLToPath(new URL('../bin/haruchi.mjs', import.meta.url));
 let child;
 let token = '';
-const keyed = () => ({ 'content-type': 'application/json', 'x-worklog': '1', 'x-worklog-key': token });
+const keyed = () => ({ 'content-type': 'application/json', 'x-haruchi': '1', 'x-haruchi-key': token });
 
 before(async () => {
   // 모으기는 꺼 둔다(시험이 이 컴퓨터의 실제 기록을 읽지 않게).
   writeFileSync(join(home, 'config.json'), JSON.stringify({ port: PORT, sources: { claudeCode: false, git: false, browser: false } }));
-  child = spawn(process.execPath, [bin, 'serve'], { env: { ...process.env, WORKLOG_HOME: home }, stdio: 'ignore' });
+  child = spawn(process.execPath, [bin, 'serve'], { env: { ...process.env, HARUCHI_HOME: home }, stdio: 'ignore' });
   for (let i = 0; i < 60; i++) {
     try { const r = await fetch(`${base}/api/ping`); if (r.ok) break; } catch { /* 아직 안 뜸 */ }
     await new Promise((r) => setTimeout(r, 150));
@@ -38,14 +38,14 @@ test('열쇠가 없으면 화면도 기록도 내주지 않는다', async () => 
 });
 
 test('열쇠가 틀리면 끄기, 설정 바꾸기, 지우기가 안 된다', async () => {
-  const bad = { 'content-type': 'application/json', 'x-worklog': '1', 'x-worklog-key': 'a'.repeat(64) };
+  const bad = { 'content-type': 'application/json', 'x-haruchi': '1', 'x-haruchi-key': 'a'.repeat(64) };
   for (const path of ['/api/quit', '/api/config', '/api/delete', '/api/code']) assert.equal((await fetch(base + path, { method: 'POST', headers: bad, body: '{"d":"2026-12-02"}' })).status, 401, path);
   assert.equal((await fetch(`${base}/api/ping`)).status, 200); // 아직 떠 있다
 });
 
 test('다른 사이트에서 보낸 요청과 다른 이름으로 온 요청은 거절한다', async () => {
   assert.equal((await fetch(`${base}/api/config`, { method: 'POST', headers: { ...keyed(), origin: 'https://evil.example' }, body: '{}' })).status, 403);
-  const noHeader = { 'content-type': 'application/json', 'x-worklog-key': token };
+  const noHeader = { 'content-type': 'application/json', 'x-haruchi-key': token };
   assert.equal((await fetch(`${base}/api/config`, { method: 'POST', headers: noHeader, body: '{}' })).status, 403);
   // 주소를 다른 이름으로 돌려 들어오는 수법(DNS 리바인딩): Host 가 다르면 열쇠가 맞아도 거절한다.
   const status = await new Promise((resolve, reject) => {

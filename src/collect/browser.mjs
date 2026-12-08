@@ -61,7 +61,7 @@ export function parseVisit(rawUrl, title) {
 }
 
 function readHistory(file, startMs, endMs, DatabaseSync) {
-  const tmp = join(tmpdir(), `worklog-${randomBytes(6).toString('hex')}.db`);
+  const tmp = join(tmpdir(), `haruchi-${randomBytes(6).toString('hex')}.db`);
   copyFileSync(file, tmp); // 브라우저가 켜져 있으면 원본이 잠겨 있어서 복사본을 읽는다
   const rows = [];
   try {

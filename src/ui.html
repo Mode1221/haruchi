@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>업무 캘린더</title>
+<title>하루치</title>
 <style>
   :root { --bg:#f5f4f0; --card:#fff; --line:#e7e4dd; --text:#2b2a27; --muted:#8b877f; --accent:#3d7a6c; --accent-soft:#e6f1ee; --warn:#a2622a; --warn-soft:#fbf1e4; }
   * { box-sizing: border-box; }
@@ -142,7 +142,7 @@
 </head>
 <body>
 <header>
-  <h1>업무 캘린더</h1>
+  <h1>하루치</h1>
   <span class="who" id="who"></span>
   <span class="sp"></span>
   <div class="nav">
@@ -223,7 +223,7 @@
 </dialog>
 
 <dialog id="guide" aria-labelledby="gTitle">
-  <h2 id="gTitle">업무 캘린더 시작하기</h2>
+  <h2 id="gTitle">하루치 시작하기</h2>
   <p class="gsub">하루 동안 한 일을 스스로 모아 두었다가 일간 보고로 정리해 주는 도구예요.</p>
   <ol class="gs">
     <li><b>모으는 기록</b>
@@ -253,7 +253,7 @@ const el = (tag, attrs = {}, ...kids) => {
 const pad = (n) => String(n).padStart(2, '0');
 const hhmm = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const api = async (path, body) => {
-  const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-worklog': '1' }, body: JSON.stringify(body) } : undefined);
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-haruchi': '1' }, body: JSON.stringify(body) } : undefined);
   if (r.status === 401) { location.reload(); throw new Error('다시 열어 주세요'); } // 열쇠가 없어진 브라우저
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || '요청 실패');

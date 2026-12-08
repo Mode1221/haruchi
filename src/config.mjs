@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-export const DATA_DIR = process.env.WORKLOG_HOME || join(homedir(), '.worklog');
+export const DATA_DIR = process.env.HARUCHI_HOME || join(homedir(), '.haruchi');
 export const DAYS_DIR = join(DATA_DIR, 'days');
 export const CACHE_DIR = join(DATA_DIR, 'cache');
 export const SUMMARIZER_CWD = join(DATA_DIR, 'summarizer');

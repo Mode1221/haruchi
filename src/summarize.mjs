@@ -60,7 +60,7 @@ function viaClaudeCli(prompt) {
     // 기록은 명령줄이 아니라 표준 입력으로 넘긴다. 정리용 세션은 따로 떨어진 폴더에서 띄워 수집 대상에서 빠지게 한다.
     // 도구를 하나도 주지 않고(--tools ""), 다른 연결도 붙이지 않고(--strict-mcp-config), 대화를 디스크에 남기지 않는다.
     // 기록 안에 섞인 글이 무엇을 시키든, 이 세션은 글을 쓰는 것 말고는 할 수 있는 일이 없다.
-    const bin = process.env.WORKLOG_CLAUDE_BIN || 'claude';
+    const bin = process.env.HARUCHI_CLAUDE_BIN || 'claude';
     const child = spawn(`${bin} -p --output-format text --tools "" --strict-mcp-config --no-session-persistence`, { cwd: SUMMARIZER_CWD, shell: true, windowsHide: true, env: cleanEnv() });
     let out = '';
     let err = '';

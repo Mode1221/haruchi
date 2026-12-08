@@ -1,4 +1,6 @@
-# 업무 캘린더 (worklog)
+# 하루치 (haruchi)
+
+Haruchi (하루치): Korean for "a day's worth". A day's worth of your work, collected on your own computer.
 
 이 컴퓨터에서 한 일을 스스로 모아 날짜 칸에 쌓고, 하루치를 번호 목록으로 정리해 주는 도구예요.
 서버 없이 이 컴퓨터 안에서만 돌아요. Node 22.5 이상만 있으면 되고 따로 깔 것이 없어요.
@@ -24,18 +26,18 @@ AI 세션 기록이나 커밋으로 일간 보고를 만드는 도구는 이미 
 Node 22.5 이상을 깔고([nodejs.org](https://nodejs.org)) 터미널에 한 줄을 넣어요. Windows, macOS, Linux 모두 같아요.
 
 ```
-npx -y github:Mode1221/worklog install
+npx -y github:Mode1221/haruchi install
 ```
 
 git이 없는 컴퓨터는 이 줄을 써요.
 
 ```
-npx -y https://github.com/Mode1221/worklog/tarball/main install
+npx -y https://github.com/Mode1221/haruchi/tarball/main install
 ```
 
 설치가 하는 일은 네 가지예요.
 
-1. 프로그램을 홈 폴더의 `.worklog/app` 에 둬요.
+1. 프로그램을 홈 폴더의 `.haruchi/app` 에 둬요.
 2. 컴퓨터를 켤 때 캘린더가 저절로 뜨게 등록해요.
 3. Claude Code가 있으면 연결을 등록해요. 그 뒤로는 아무 세션에서나 "오늘 작업 정리해 줘"라고 하면 돼요.
 4. 캘린더를 띄우고 브라우저로 열어요.
@@ -43,9 +45,9 @@ npx -y https://github.com/Mode1221/worklog/tarball/main install
 같은 줄을 다시 넣으면 새 버전으로 바뀌어요. 되돌리려면 `uninstall` 을 써요(모은 기록은 남아요).
 
 ```
-node ~/.worklog/app/bin/worklog.mjs open        캘린더를 브라우저로 열기
-node ~/.worklog/app/bin/worklog.mjs update      새 버전 받기
-node ~/.worklog/app/bin/worklog.mjs uninstall   설치 되돌리기
+node ~/.haruchi/app/bin/haruchi.mjs open        캘린더를 브라우저로 열기
+node ~/.haruchi/app/bin/haruchi.mjs update      새 버전 받기
+node ~/.haruchi/app/bin/haruchi.mjs uninstall   설치 되돌리기
 ```
 
 ## 정리는 누가 하나
@@ -62,7 +64,7 @@ node ~/.worklog/app/bin/worklog.mjs uninstall   설치 되돌리기
 - 그 시각에 컴퓨터가 꺼져 있었으면 다음에 켰을 때 정리해요. 지난 7일 중 빠진 날도 채워요.
 - 정리본은 캘린더에서 "고치기"로 손볼 수 있고, 설정의 "추가 요청"으로 묶는 방식을 바꿀 수 있어요(예: "프로젝트별로 묶어 줘").
 
-MCP를 지원하는 다른 AI 도구에는 이 명령을 등록하면 돼요: `node ~/.worklog/app/bin/worklog.mjs mcp`
+MCP를 지원하는 다른 AI 도구에는 이 명령을 등록하면 돼요: `node ~/.haruchi/app/bin/haruchi.mjs mcp`
 
 ## 무엇을 모으나
 
@@ -86,7 +88,7 @@ MCP를 지원하는 다른 AI 도구에는 이 명령을 등록하면 돼요: `n
 
 누가 볼 수 있나
 - 캘린더는 127.0.0.1 로만 열려서 다른 컴퓨터에서는 접속할 수 없어요.
-- 같은 컴퓨터의 다른 로그인 계정도 볼 수 없어요. 설치한 계정만 읽을 수 있는 열쇠 파일(`~/.worklog/token`)이 있어야 화면과 기록을 내줘요. 브라우저에는 60초 동안 한 번만 쓸 수 있는 번호로 들어가서, 방문 기록에 열쇠가 남지 않아요.
+- 같은 컴퓨터의 다른 로그인 계정도 볼 수 없어요. 설치한 계정만 읽을 수 있는 열쇠 파일(`~/.haruchi/token`)이 있어야 화면과 기록을 내줘요. 브라우저에는 60초 동안 한 번만 쓸 수 있는 번호로 들어가서, 방문 기록에 열쇠가 남지 않아요.
 - 다른 웹사이트가 이 캘린더를 몰래 부르는 것을 막아요(요청한 곳 확인, 주소 이름 확인, 전용 머리줄, 다른 사이트 안에 끼워 넣기 금지).
 
 무엇을 남기지 않나
@@ -99,14 +101,14 @@ MCP를 지원하는 다른 AI 도구에는 이 명령을 등록하면 돼요: `n
 - 프로그램이 Claude Code를 직접 부를 때는 도구를 하나도 주지 않아요. 그 세션은 글을 쓰는 것 말고는 파일을 고치거나 명령을 돌릴 수 없어요. 대화도 디스크에 남기지 않아요.
 
 알아 둘 한계
-- 기록은 하루에 파일 하나씩(`~/.worklog/days/날짜.json`) 텍스트로 저장해요. 일한 날 하루에 150KB 안팎이라 1년이면 40MB쯤이고, 지금 쓰는 용량은 설정 창에 나와요.
+- 기록은 하루에 파일 하나씩(`~/.haruchi/days/날짜.json`) 텍스트로 저장해요. 일한 날 하루에 150KB 안팎이라 1년이면 40MB쯤이고, 지금 쓰는 용량은 설정 창에 나와요.
 - 기록 파일은 암호화하지 않아서 이 컴퓨터 로그인 계정이 지켜 주는 만큼만 안전해요(관리자 권한이 있는 사람은 읽을 수 있어요).
 - `update` 는 이 저장소의 최신 코드를 받아 실행해요. 저장소를 믿는 만큼만 쓰세요. 저절로 업데이트하지는 않아요.
 - 회사 컴퓨터에 여럿이 깔아 쓸 때는 각자 스스로 켜서 자기 기록만 보는 방식이어야 해요. 관리자가 남의 기록을 모아 보는 용도로 쓰면 안 돼요.
 
 ## 명령
 
-설치한 뒤에는 `node ~/.worklog/app/bin/worklog.mjs <명령>` 으로 써요. 받은 폴더에서 바로 쓸 때는 `node bin/worklog.mjs <명령>`.
+설치한 뒤에는 `node ~/.haruchi/app/bin/haruchi.mjs <명령>` 으로 써요. 받은 폴더에서 바로 쓸 때는 `node bin/haruchi.mjs <명령>`.
 
 ```
 install | uninstall | update     설치, 되돌리기, 새 버전 받기
