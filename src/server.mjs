@@ -8,7 +8,7 @@ import { getToken, loadConfig, saveConfig } from './config.mjs';
 import { dayOf, isDay, rangeOf, today } from './day.mjs';
 import { collectDay } from './collect/index.mjs';
 import { listProfiles } from './collect/browser.mjs';
-import { countsOf, deleteDay, listDays, readDay, saveSummary, saveSummaryError, trimOlderThan } from './store.mjs';
+import { countsOf, deleteDay, listDays, pruneCache, readDay, saveSummary, saveSummaryError, trimOlderThan, usage } from './store.mjs';
 import { headerOf, summarize } from './summarize.mjs';
 import { search } from './search.mjs';
 
@@ -99,6 +99,7 @@ export function serve(cfg0 = loadConfig()) {
         return json(res, 200, { day: d, header: headerOf(d), rec: readDay(d) });
       }
       if (req.method === 'GET' && url.pathname === '/api/search') return json(res, 200, search((url.searchParams.get('q') ?? '').slice(0, 100)));
+      if (req.method === 'GET' && url.pathname === '/api/usage') return json(res, 200, usage());
       if (req.method === 'GET' && url.pathname === '/api/config') return json(res, 200, cfg);
       if (req.method === 'GET' && url.pathname === '/api/profiles') return json(res, 200, { profiles: listProfiles() });
 
@@ -151,6 +152,7 @@ export function serve(cfg0 = loadConfig()) {
           if (!rec) rec = await queue(() => collectDay(d, cfg));
           if (auto(cfg) && !rec.summary && !rec.summaryError && !rec.trimmed && hasMaterial(rec)) { try { await doSummarize(d, cfg); } catch { /* 까닭은 그날 기록에 남는다 */ } }
         }
+        pruneCache(backDays(cfg, 1)[0]); // 모으기용 임시 파일은 어제와 오늘 것만 남긴다
       }
 
       if (Date.now() - lastCollect > 15 * 60e3) {

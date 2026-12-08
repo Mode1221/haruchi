@@ -1,5 +1,5 @@
 // 설치, 지우기, 뒤에서 띄우기, 새 버전 받기.
-// 설치하면 프로그램을 ~/.worklog/app 에 두고, 컴퓨터를 켤 때 저절로 뜨게 하고, Claude Code 에 연결을 등록한다.
+// 설치하면 프로그램을 ~/.worklog/app 에 두고, 컴퓨터를 켤 때 저절로 뜨게 하고, Claude Code에 연결을 등록한다.
 import { execFileSync, execSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, platform, tmpdir } from 'node:os';
@@ -108,7 +108,7 @@ export function autostartOff() {
   } catch { /* 등록된 적이 없으면 그대로 둔다 */ }
 }
 
-// ---- Claude Code 에 연결 등록 ----
+// ---- Claude Code에 연결 등록 ----
 const sh = (cmd, opt = {}) => execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: 40000, env: cleanEnv(), windowsHide: true, ...opt });
 export const hasClaude = () => { try { sh('claude --version'); return true; } catch { return false; } };
 export const claudeLoggedIn = () => { try { return JSON.parse(sh('claude auth status')).loggedIn === true; } catch { return null; } };
@@ -174,8 +174,8 @@ export async function install({ here = false, open = true } = {}) {
   if (hasClaude()) {
     try { mcpOn(dir); out.push('Claude Code: 연결을 등록했어요. 새로 연 세션에서 "오늘 작업 정리해 줘"라고 하면 돼요.'); }
     catch (e) { out.push(`Claude Code: 연결을 등록하지 못했어요 (${String(e.message).split('\n')[0]}).`); }
-    if (claudeLoggedIn() === false) out.push('  터미널용 Claude Code 에 로그인되어 있지 않아요. 정한 시각의 자동 정리를 쓰려면 터미널에서 claude 를 열고 /login 을 한 번 해 주세요.');
-  } else out.push('Claude Code: 이 컴퓨터에 없어서 건너뛰었어요. 정리는 캘린더의 "정리하기"에서 글을 복사해 쓰는 AI 에게 넘기면 돼요.');
+    if (claudeLoggedIn() === false) out.push('  터미널용 Claude Code에 로그인되어 있지 않아요. 정한 시각의 자동 정리를 쓰려면 터미널에서 claude 를 열고 /login 을 한 번 해 주세요.');
+  } else out.push('Claude Code: 이 컴퓨터에 없어서 건너뛰었어요. 정리는 캘린더의 "정리하기"에서 글을 복사해 쓰는 AI에게 넘기면 돼요.');
 
   const s = await start(dir);
   out.push(`캘린더: ${s.url}`);

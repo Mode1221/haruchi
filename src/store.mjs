@@ -82,3 +82,20 @@ export function trimOlderThan(keepDays, todayStr) {
   for (const d of listDays()) if (d < limit && trimDay(d)) n++;
   return n;
 }
+
+// 디스크를 얼마나 쓰는지: 날짜 파일과, 모으기를 빠르게 하려고 둔 임시 파일을 합친 크기.
+export function usage() {
+  ensureDirs();
+  const sizeOf = (dir) => readdirSync(dir).reduce((n, f) => { try { return n + statSync(join(dir, f)).size; } catch { return n; } }, 0);
+  return { days: listDays().length, bytes: sizeOf(DAYS_DIR) + sizeOf(CACHE_DIR) };
+}
+
+// 모으기용 임시 파일은 그날이 지나면 쓸 일이 없어서 지운다.
+export function pruneCache(keepFrom) {
+  let n = 0;
+  for (const f of readdirSync(CACHE_DIR)) {
+    const day = /^cc-(\d{4}-\d{2}-\d{2})\.json$/.exec(f)?.[1];
+    if (day && day < keepFrom) { rmSync(join(CACHE_DIR, f), { force: true }); n++; }
+  }
+  return n;
+}

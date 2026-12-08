@@ -1,4 +1,4 @@
-// 추린 기록을 AI 에게 넘겨 일간 정리로 만든다.
+// 추린 기록을 AI에게 넘겨 일간 정리로 만든다.
 import { spawn } from 'node:child_process';
 import { ensureDirs, loadConfig, SUMMARIZER_CWD } from './config.mjs';
 import { cleanEnv } from './install.mjs';
@@ -36,7 +36,7 @@ export function buildPrompt(rec, cfg = loadConfig()) {
   return { material, prompt: `${rules}\n\n--- 기록 시작 ---\n${safe}\n--- 기록 끝 ---` };
 }
 
-// AI 가 앞뒤에 붙인 말이나 코드 울타리를 떼고, 약속한 첫 줄부터 남긴다.
+// AI가 앞뒤에 붙인 말이나 코드 울타리를 떼고, 약속한 첫 줄부터 남긴다.
 export function tidy(text, day) {
   let s = String(text).replace(/^```[a-z]*\s*$/gm, '').trim();
   const at = s.indexOf(headerOf(day));
@@ -48,12 +48,12 @@ export function tidy(text, day) {
 
 // 실패한 까닭을 사람이 고칠 수 있는 말로 바꾼다.
 function whyFailed(msg) {
-  if (/authenticat|not logged in|log ?in|OAuth|401/i.test(msg)) return '터미널용 Claude Code 에 로그인되어 있지 않아요. 터미널에서 claude 를 열고 /login 을 한 번 해 주세요.';
-  if (/not recognized|not found|ENOENT|찾을 수 없|내부 또는 외부 명령/i.test(msg)) return '이 컴퓨터에 Claude Code 가 없어요. 설정에서 정리하는 AI 를 "말을 건 AI 세션"으로 바꾸거나 Claude Code 를 깔아 주세요.';
-  return `Claude Code 가 정리를 내지 못했어요${msg ? `: ${msg.slice(0, 200)}` : '.'}`;
+  if (/authenticat|not logged in|log ?in|OAuth|401/i.test(msg)) return '터미널용 Claude Code에 로그인되어 있지 않아요. 터미널에서 claude 를 열고 /login 을 한 번 해 주세요.';
+  if (/not recognized|not found|ENOENT|찾을 수 없|내부 또는 외부 명령/i.test(msg)) return '이 컴퓨터에 Claude Code가 없어요. 설정에서 정리 방법을 "AI에게 직접 요청"으로 바꾸거나 Claude Code를 설치해 주세요.';
+  return `Claude Code가 정리를 내지 못했어요${msg ? `: ${msg.slice(0, 200)}` : '.'}`;
 }
 
-// 이 컴퓨터에 깔린 Claude Code 를 불러서 정리한다. 쓰던 구독 그대로 돈다.
+// 이 컴퓨터에 깔린 Claude Code를 불러서 정리한다. 쓰던 구독 그대로 돈다.
 function viaClaudeCli(prompt) {
   ensureDirs();
   return new Promise((resolve, reject) => {

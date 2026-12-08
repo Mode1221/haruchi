@@ -7,8 +7,8 @@
 //   start | stop | status   캘린더를 뒤에서 띄우기 / 끄기 / 떠 있는지 보기
 //   serve                   캘린더를 이 창에서 띄우기 (http://127.0.0.1:4747)
 //   collect [날짜]          그날 기록을 모아 저장
-//   material [날짜]         AI 에게 넘길 추린 기록을 출력
-//   summarize [날짜]        설정한 AI 로 정리해서 저장하고 출력
+//   material [날짜]         AI에게 넘길 추린 기록을 출력
+//   summarize [날짜]        설정한 AI로 정리해서 저장하고 출력
 //   save [날짜] <파일|->    밖에서 만든 정리본을 캘린더에 저장
 //   mcp                     AI 세션이 붙는 연결(MCP) 로 실행
 import { readFileSync } from 'node:fs';
