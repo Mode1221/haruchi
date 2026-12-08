@@ -78,6 +78,24 @@ function readHistory(file, startMs, endMs, DatabaseSync) {
   return rows;
 }
 
+// 이 컴퓨터에 있는 브라우저 프로필 목록. 방문 기록은 읽지 않고 이름만 본다.
+export function listProfiles() {
+  const out = [];
+  for (const [browser, root] of Object.entries(roots())) {
+    if (!existsSync(root)) continue;
+    let names = {};
+    try { names = JSON.parse(readFileSync(join(root, 'Local State'), 'utf8')).profile?.info_cache ?? {}; } catch { /* 이름 없이 진행 */ }
+    let dirs = [];
+    try { dirs = readdirSync(root, { withFileTypes: true }); } catch { continue; }
+    for (const dir of dirs) {
+      if (!dir.isDirectory() || !(dir.name === 'Default' || /^Profile \d+$/.test(dir.name))) continue;
+      if (!existsSync(join(root, dir.name, 'History'))) continue;
+      out.push({ id: `${browser}/${dir.name}`, browser, name: String(names[dir.name]?.name ?? dir.name).slice(0, 60) });
+    }
+  }
+  return out;
+}
+
 export async function collectBrowser({ start, end, excludeProfiles = [], excludeDomains = [] }) {
   let DatabaseSync;
   try { ({ DatabaseSync } = await import('node:sqlite')); } catch { return { available: false, reason: 'Node 22.5 이상이 필요해요.', searches: [], pages: [], profiles: [] }; }

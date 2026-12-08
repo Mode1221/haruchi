@@ -1,10 +1,11 @@
 // 하루치 기록을 파일 하나로 둔다: ~/.worklog/days/2026-12-08.json
-import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DAYS_DIR, ensureDirs } from './config.mjs';
+import { CACHE_DIR, DAYS_DIR, ensureDirs } from './config.mjs';
 import { isDay } from './day.mjs';
 
 const fileOf = (day) => join(DAYS_DIR, `${day}.json`);
+export const cacheOf = (day) => join(CACHE_DIR, `cc-${day}.json`);
 
 export function readDay(day) {
   if (!isDay(day) || !existsSync(fileOf(day))) return null;
@@ -14,7 +15,7 @@ export function readDay(day) {
 export function writeDay(rec) {
   ensureDirs();
   const tmp = `${fileOf(rec.day)}.tmp`;
-  writeFileSync(tmp, JSON.stringify(rec));
+  writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
   renameSync(tmp, fileOf(rec.day)); // 쓰다 멈춰도 원래 파일이 깨지지 않게
 }
 
@@ -22,6 +23,14 @@ export function listDays(prefix = '') {
   ensureDirs();
   return readdirSync(DAYS_DIR).filter((f) => f.endsWith('.json') && f.startsWith(prefix)).map((f) => f.slice(0, -5)).filter(isDay).sort();
 }
+
+export const countsOf = (rec) => rec?.trimmed?.counts ?? ({
+  sessions: rec?.sources?.claudeCode?.sessions?.length ?? 0,
+  prompts: (rec?.sources?.claudeCode?.sessions ?? []).reduce((n, s) => n + s.prompts.length, 0),
+  commits: rec?.sources?.git?.commits?.length ?? 0,
+  searches: rec?.sources?.browser?.searches?.length ?? 0,
+  pages: rec?.sources?.browser?.pages?.length ?? 0,
+});
 
 export function saveSummary(day, text, by) {
   const rec = readDay(day);
@@ -39,4 +48,35 @@ export function saveSummaryError(day, message) {
   rec.summaryError = { message: String(message).slice(0, 300), at: Date.now() };
   writeDay(rec);
   return rec;
+}
+
+// 그날 기록을 통째로 지운다(정리본 포함).
+export function deleteDay(day) {
+  if (!isDay(day)) return false;
+  const had = existsSync(fileOf(day));
+  rmSync(fileOf(day), { force: true });
+  rmSync(cacheOf(day), { force: true });
+  return had;
+}
+
+// 보관 기간이 지난 날: 시킨 말, 커밋, 방문 기록은 지우고 건수와 정리본만 남긴다.
+export function trimDay(day) {
+  const rec = readDay(day);
+  if (!rec || rec.trimmed) return false;
+  rec.trimmed = { at: Date.now(), counts: countsOf(rec) };
+  rec.sources = {};
+  delete rec.summaryError;
+  writeDay(rec);
+  rmSync(cacheOf(day), { force: true });
+  return true;
+}
+
+export function trimOlderThan(keepDays, todayStr) {
+  if (!keepDays) return 0;
+  const cut = new Date(`${todayStr}T00:00:00`);
+  cut.setDate(cut.getDate() - keepDays);
+  const limit = `${cut.getFullYear()}-${String(cut.getMonth() + 1).padStart(2, '0')}-${String(cut.getDate()).padStart(2, '0')}`;
+  let n = 0;
+  for (const d of listDays()) if (d < limit && trimDay(d)) n++;
+  return n;
 }

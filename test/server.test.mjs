@@ -1,0 +1,94 @@
+// 캘린더 서버를 따로 띄워서 누가 무엇을 볼 수 있는지 확인한다.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { request } from 'node:http';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PORT = 4791;
+const base = `http://127.0.0.1:${PORT}`;
+const home = mkdtempSync(join(tmpdir(), 'worklog-test-'));
+const bin = fileURLToPath(new URL('../bin/worklog.mjs', import.meta.url));
+let child;
+let token = '';
+const keyed = () => ({ 'content-type': 'application/json', 'x-worklog': '1', 'x-worklog-key': token });
+
+before(async () => {
+  // 모으기는 꺼 둔다(시험이 이 컴퓨터의 실제 기록을 읽지 않게).
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ port: PORT, sources: { claudeCode: false, git: false, browser: false } }));
+  child = spawn(process.execPath, [bin, 'serve'], { env: { ...process.env, WORKLOG_HOME: home }, stdio: 'ignore' });
+  for (let i = 0; i < 60; i++) {
+    try { const r = await fetch(`${base}/api/ping`); if (r.ok) break; } catch { /* 아직 안 뜸 */ }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  token = readFileSync(join(home, 'token'), 'utf8').trim();
+});
+after(() => { child?.kill(); rmSync(home, { recursive: true, force: true }); });
+
+test('열쇠가 없으면 화면도 기록도 내주지 않는다', async () => {
+  const page = await fetch(`${base}/`);
+  assert.equal(page.status, 401);
+  assert.ok(!(await page.text()).includes('id="grid"'));
+  for (const path of ['/api/month?ym=2026-12', '/api/day?d=2026-12-02', '/api/config', '/api/profiles']) assert.equal((await fetch(base + path)).status, 401, path);
+  const ping = await (await fetch(`${base}/api/ping`)).json();
+  assert.deepEqual(Object.keys(ping).sort(), ['app', 'version']); // 설치 경로(계정 이름이 들어 있다)는 알려 주지 않는다
+});
+
+test('열쇠가 틀리면 끄기, 설정 바꾸기, 지우기가 안 된다', async () => {
+  const bad = { 'content-type': 'application/json', 'x-worklog': '1', 'x-worklog-key': 'a'.repeat(64) };
+  for (const path of ['/api/quit', '/api/config', '/api/delete', '/api/code']) assert.equal((await fetch(base + path, { method: 'POST', headers: bad, body: '{"d":"2026-12-02"}' })).status, 401, path);
+  assert.equal((await fetch(`${base}/api/ping`)).status, 200); // 아직 떠 있다
+});
+
+test('다른 사이트에서 보낸 요청과 다른 이름으로 온 요청은 거절한다', async () => {
+  assert.equal((await fetch(`${base}/api/config`, { method: 'POST', headers: { ...keyed(), origin: 'https://evil.example' }, body: '{}' })).status, 403);
+  const noHeader = { 'content-type': 'application/json', 'x-worklog-key': token };
+  assert.equal((await fetch(`${base}/api/config`, { method: 'POST', headers: noHeader, body: '{}' })).status, 403);
+  // 주소를 다른 이름으로 돌려 들어오는 수법(DNS 리바인딩): Host 가 다르면 열쇠가 맞아도 거절한다.
+  const status = await new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: PORT, path: '/api/config', headers: { ...keyed(), host: 'evil.example' } }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(status, 403);
+});
+
+test('입장 번호는 한 번만 쓸 수 있고, 들어오면 쿠키로 화면이 열린다', async () => {
+  const { code } = await (await fetch(`${base}/api/code`, { method: 'POST', headers: keyed(), body: '{}' })).json();
+  const enter = await fetch(`${base}/enter?c=${code}`, { redirect: 'manual' });
+  assert.equal(enter.status, 302);
+  const cookie = enter.headers.get('set-cookie');
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /SameSite=Strict/);
+  const page = await fetch(`${base}/`, { headers: { cookie: cookie.split(';')[0] } });
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal((await fetch(`${base}/enter?c=${code}`, { redirect: 'manual' })).status, 403); // 두 번째는 안 된다
+  assert.equal((await fetch(`${base}/enter?c=nope`, { redirect: 'manual' })).status, 403);
+});
+
+test('설정은 모양을 맞춰 저장하고, 모르는 값은 버린다', async () => {
+  const r = await (await fetch(`${base}/api/config`, { method: 'POST', headers: keyed(), body: JSON.stringify({ summarizer: 'rm -rf', keepDays: 7, extra: 'x'.repeat(999), port: 1, browser: { excludeProfiles: ['Chrome/Profile 3', 5], excludeDomains: 'nope' }, hack: 1 }) })).json();
+  assert.equal(r.summarizer, 'session');
+  assert.equal(r.keepDays, 0);
+  assert.equal(r.extra.length, 300);
+  assert.equal(r.port, PORT);
+  assert.deepEqual(r.browser, { excludeProfiles: ['Chrome/Profile 3'], excludeDomains: [] });
+  assert.equal(r.hack, undefined);
+});
+
+test('하루 기록: 정리본 저장, 손으로 고치기, 지우기', async () => {
+  const d = '2026-12-02';
+  await fetch(`${base}/api/collect`, { method: 'POST', headers: keyed(), body: JSON.stringify({ d }) });
+  let r = await (await fetch(`${base}/api/summary`, { method: 'POST', headers: keyed(), body: JSON.stringify({ d, text: '26.12.02 업무 내용 정리\n1. a' }) })).json();
+  assert.equal(r.rec.summary.by, 'manual');
+  const month = await (await fetch(`${base}/api/month?ym=2026-12`, { headers: keyed() })).json();
+  assert.equal(month.days[d].summary, '26.12.02 업무 내용 정리\n1. a');
+  r = await (await fetch(`${base}/api/delete`, { method: 'POST', headers: keyed(), body: JSON.stringify({ d }) })).json();
+  assert.equal(r.deleted, true);
+  assert.equal((await (await fetch(`${base}/api/day?d=${d}`, { headers: keyed() })).json()).rec, null);
+});

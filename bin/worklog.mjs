@@ -3,6 +3,7 @@
 //   install                 이 컴퓨터에 설치 (저절로 뜨기, Claude Code 연결, 캘린더 열기)
 //   uninstall               설치한 것 되돌리기 (기록은 남김)
 //   update                  새 버전 받기
+//   open                    캘린더를 브라우저로 열기 (꺼져 있으면 띄움)
 //   start | stop | status   캘린더를 뒤에서 띄우기 / 끄기 / 떠 있는지 보기
 //   serve                   캘린더를 이 창에서 띄우기 (http://127.0.0.1:4747)
 //   collect [날짜]          그날 기록을 모아 저장
@@ -34,6 +35,13 @@ try {
     case 'uninstall': { const m = await import('../src/install.mjs'); say(await m.uninstall()); break; }
     case 'update': { const m = await import('../src/install.mjs'); say(await m.update()); break; }
     case 'start': { const m = await import('../src/install.mjs'); const r = await m.start(); say(r.already ? `이미 떠 있어요: ${r.url}` : `캘린더를 띄웠어요: ${r.url}`); break; }
+    case 'open': {
+      const m = await import('../src/install.mjs');
+      await m.start();
+      const url = await m.enterUrl();
+      if (rest.includes('--print')) say(url); else { m.openBrowser(url); say('브라우저로 열었어요.'); }
+      break;
+    }
     case 'stop': { const m = await import('../src/install.mjs'); say((await m.stop()) ? '캘린더를 껐어요.' : '떠 있는 캘린더가 없어요.'); break; }
     case 'status': {
       const m = await import('../src/install.mjs');
@@ -74,6 +82,6 @@ try {
     case 'serve': { const { serve } = await import('../src/server.mjs'); serve(cfg); break; }
     case 'mcp': { const { runMcp } = await import('../src/mcp.mjs'); runMcp(); break; }
     default:
-      say('쓰는 법: worklog install | uninstall | update | start | stop | status | serve | collect | material | summarize | save | mcp  [날짜 YYYY-MM-DD]');
+      say('쓰는 법: worklog install | uninstall | update | open | start | stop | status | serve | collect | material | summarize | save | mcp  [날짜 YYYY-MM-DD]');
   }
 } catch (e) { fail(e); }

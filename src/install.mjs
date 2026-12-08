@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmS
 import { homedir, platform, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DATA_DIR, ensureDirs, loadConfig } from './config.mjs';
+import { DATA_DIR, ensureDirs, getToken, loadConfig } from './config.mjs';
 
 export const APP_DIR = resolve(join(DATA_DIR, 'app'));
 const SELF = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -27,10 +27,12 @@ export function cleanEnv() {
 
 // ---- 떠 있는지 보기, 띄우기, 끄기 ----
 const base = () => `http://127.0.0.1:${loadConfig().port}`;
+// 캘린더는 이 계정의 열쇠를 가진 요청에만 답한다.
+const key = () => ({ 'content-type': 'application/json', 'x-worklog': '1', 'x-worklog-key': getToken() });
 
 export async function ping() {
   try {
-    const r = await fetch(`${base()}/api/ping`, { signal: AbortSignal.timeout(1500) });
+    const r = await fetch(`${base()}/api/ping`, { headers: key(), signal: AbortSignal.timeout(1500) });
     const j = await r.json().catch(() => ({}));
     return j.app === 'worklog' ? j : { other: true };
   } catch { return null; }
@@ -49,9 +51,17 @@ export async function start(dir = SELF) {
 
 export async function stop() {
   if (!(await ping())?.app) return false;
-  try { await fetch(`${base()}/api/quit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-worklog': '1' }, body: '{}', signal: AbortSignal.timeout(3000) }); } catch { /* 꺼지면서 끊긴다 */ }
+  try { await fetch(`${base()}/api/quit`, { method: 'POST', headers: key(), body: '{}', signal: AbortSignal.timeout(3000) }); } catch { /* 꺼지면서 끊긴다 */ }
   for (let i = 0; i < 20; i++) { await sleep(200); if (!(await ping())) return true; }
   return false;
+}
+
+// 브라우저로 들어갈 주소. 60초 동안 한 번만 쓸 수 있는 번호가 붙어서, 방문 기록에 남아도 다시 쓸 수 없다.
+export async function enterUrl() {
+  const r = await fetch(`${base()}/api/code`, { method: 'POST', headers: key(), body: '{}', signal: AbortSignal.timeout(3000) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.code) throw new Error('캘린더가 들어갈 주소를 주지 않았어요.');
+  return `${base()}/enter?c=${j.code}`;
 }
 
 export function openBrowser(url) {
@@ -169,7 +179,8 @@ export async function install({ here = false, open = true } = {}) {
 
   const s = await start(dir);
   out.push(`캘린더: ${s.url}`);
-  if (open) openBrowser(s.url);
+  out.push('  이 계정만 볼 수 있어요. 다른 브라우저에서 열 때는 open 명령을 쓰면 돼요.');
+  if (open) openBrowser(await enterUrl());
   return out;
 }
 
