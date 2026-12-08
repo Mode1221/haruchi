@@ -36,7 +36,9 @@ export function tidy(text, day) {
   let s = String(text).replace(/^```[a-z]*\s*$/gm, '').trim();
   const at = s.indexOf(headerOf(day));
   if (at > 0) s = s.slice(at);
-  return s.trim();
+  // 첫 줄 바로 아래에 1번이 오게 하고, 항목 사이 빈 줄은 하나로 맞춘다.
+  if (s.startsWith(headerOf(day))) s = headerOf(day) + '\n' + s.slice(headerOf(day).length).replace(/^\s+/, '');
+  return s.replace(/\n{3,}/g, '\n\n').trim();
 }
 
 // 실패한 까닭을 사람이 고칠 수 있는 말로 바꾼다.
