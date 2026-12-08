@@ -94,3 +94,7 @@ mcp                              AI 세션이 붙는 연결
 ```
 npm test
 ```
+
+## 라이선스
+
+MIT. 누구나 쓰고, 고치고, 다시 나눠도 돼요. [LICENSE](LICENSE)

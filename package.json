@@ -1,12 +1,13 @@
 {
   "name": "worklog",
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "license": "MIT",
   "description": "내 컴퓨터에 남은 흔적으로 하루 업무를 모아 캘린더에 정리한다",
   "type": "module",
   "private": true,
   "repository": "github:Mode1221/worklog",
   "bin": { "worklog": "bin/worklog.mjs" },
-  "files": ["bin", "src", "README.md"],
+  "files": ["bin", "src", "README.md", "LICENSE"],
   "engines": { "node": ">=22.5" },
   "scripts": {
     "serve": "node bin/worklog.mjs serve",

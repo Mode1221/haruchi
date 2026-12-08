@@ -9,7 +9,7 @@ import { DATA_DIR, ensureDirs, loadConfig } from './config.mjs';
 
 export const APP_DIR = resolve(join(DATA_DIR, 'app'));
 const SELF = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const PARTS = ['bin', 'src', 'package.json', 'README.md'];
+const PARTS = ['bin', 'src', 'package.json', 'README.md', 'LICENSE'];
 const WIN = platform() === 'win32';
 const MAC = platform() === 'darwin';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
