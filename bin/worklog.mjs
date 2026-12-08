@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// worklog 명령.
+//   install                 이 컴퓨터에 설치 (저절로 뜨기, Claude Code 연결, 캘린더 열기)
+//   uninstall               설치한 것 되돌리기 (기록은 남김)
+//   update                  새 버전 받기
+//   start | stop | status   캘린더를 뒤에서 띄우기 / 끄기 / 떠 있는지 보기
+//   serve                   캘린더를 이 창에서 띄우기 (http://127.0.0.1:4747)
+//   collect [날짜]          그날 기록을 모아 저장
+//   material [날짜]         AI 에게 넘길 추린 기록을 출력
+//   summarize [날짜]        설정한 AI 로 정리해서 저장하고 출력
+//   save [날짜] <파일|->    밖에서 만든 정리본을 캘린더에 저장
+//   mcp                     AI 세션이 붙는 연결(MCP) 로 실행
+import { readFileSync } from 'node:fs';
+import { ensureDirs, loadConfig } from '../src/config.mjs';
+import { isDay, today } from '../src/day.mjs';
+
+// node:sqlite 가 아직 "시험 중" 딱지를 달고 있어서 뜨는 경고 한 줄을 가린다.
+const emit = process.emit;
+process.emit = function (name, data, ...rest) {
+  if (name === 'warning' && data?.name === 'ExperimentalWarning') return false;
+  return emit.call(this, name, data, ...rest);
+};
+
+const [cmd, ...rest] = process.argv.slice(2);
+const cfg = loadConfig();
+ensureDirs();
+const dayArg = () => (isDay(rest[0]) ? rest.shift() : today(cfg.dayStartsAt));
+const say = (lines) => console.log([].concat(lines).join('\n'));
+const fail = (e) => { console.error(e?.message ?? String(e)); process.exit(1); };
+
+try {
+  switch (cmd) {
+    case 'install': { const m = await import('../src/install.mjs'); say(await m.install({ here: rest.includes('--here'), open: !rest.includes('--no-open') })); break; }
+    case 'uninstall': { const m = await import('../src/install.mjs'); say(await m.uninstall()); break; }
+    case 'update': { const m = await import('../src/install.mjs'); say(await m.update()); break; }
+    case 'start': { const m = await import('../src/install.mjs'); const r = await m.start(); say(r.already ? `이미 떠 있어요: ${r.url}` : `캘린더를 띄웠어요: ${r.url}`); break; }
+    case 'stop': { const m = await import('../src/install.mjs'); say((await m.stop()) ? '캘린더를 껐어요.' : '떠 있는 캘린더가 없어요.'); break; }
+    case 'status': {
+      const m = await import('../src/install.mjs');
+      const p = await m.ping();
+      say(p?.app ? `떠 있어요 (버전 ${p.version}, ${p.dir})` : p?.other ? '그 포트를 다른 프로그램이 쓰고 있어요.' : '꺼져 있어요.');
+      break;
+    }
+    case 'collect': {
+      const { collectDay, countsOf } = await import('../src/collect/index.mjs');
+      const day = dayArg();
+      const c = countsOf(await collectDay(day, cfg));
+      say(`${day}: 세션 ${c.sessions}개(지시 ${c.prompts}번), 커밋 ${c.commits}건, 검색 ${c.searches}번, 방문 ${c.pages}번`);
+      break;
+    }
+    case 'material': {
+      const { collectDay } = await import('../src/collect/index.mjs');
+      const { buildPrompt } = await import('../src/summarize.mjs');
+      say(buildPrompt(await collectDay(dayArg(), cfg), cfg).prompt);
+      break;
+    }
+    case 'summarize': {
+      const { collectDay } = await import('../src/collect/index.mjs');
+      const { summarize } = await import('../src/summarize.mjs');
+      const { saveSummary } = await import('../src/store.mjs');
+      const day = dayArg();
+      const r = await summarize(await collectDay(day, cfg), cfg);
+      if (r.ok) { saveSummary(day, r.text, r.by); say(r.text); } else say(r.prompt);
+      break;
+    }
+    case 'save': {
+      const { saveSummary } = await import('../src/store.mjs');
+      const day = dayArg();
+      const text = readFileSync(rest[0] === '-' || !rest[0] ? 0 : rest[0], 'utf8');
+      if (!saveSummary(day, text, 'session')) fail('그날 모은 기록이 없어요. 먼저 collect 를 돌려 주세요.');
+      say(`${day} 정리본을 저장했어요.`);
+      break;
+    }
+    case 'serve': { const { serve } = await import('../src/server.mjs'); serve(cfg); break; }
+    case 'mcp': { const { runMcp } = await import('../src/mcp.mjs'); runMcp(); break; }
+    default:
+      say('쓰는 법: worklog install | uninstall | update | start | stop | status | serve | collect | material | summarize | save | mcp  [날짜 YYYY-MM-DD]');
+  }
+} catch (e) { fail(e); }

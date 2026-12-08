@@ -1,0 +1,192 @@
+// 설치, 지우기, 뒤에서 띄우기, 새 버전 받기.
+// 설치하면 프로그램을 ~/.worklog/app 에 두고, 컴퓨터를 켤 때 저절로 뜨게 하고, Claude Code 에 연결을 등록한다.
+import { execFileSync, execSync, spawn } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, platform, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DATA_DIR, ensureDirs, loadConfig } from './config.mjs';
+
+export const APP_DIR = resolve(join(DATA_DIR, 'app'));
+const SELF = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const PARTS = ['bin', 'src', 'package.json', 'README.md'];
+const WIN = platform() === 'win32';
+const MAC = platform() === 'darwin';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const scriptOf = (dir) => join(dir, 'bin', 'worklog.mjs');
+const pkgOf = (dir) => { try { return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')); } catch { return {}; } };
+export const versionOf = (dir = SELF) => pkgOf(dir).version ?? '?';
+const q = (s) => (WIN ? `"${s}"` : `'${String(s).replace(/'/g, `'\\''`)}'`);
+
+// AI 세션 안에서 불렸을 때 그 세션의 표시가 딸려 가지 않게 한다. 로그인 설정은 건드리지 않는다.
+export function cleanEnv() {
+  const e = { ...process.env };
+  for (const k of Object.keys(e)) if (/^(CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_AGENT_SDK_.*|CLAUDE_CODE_(SESSION_ID|CHILD_SESSION|HOST_SESSION_ID|MESSAGING_SOCKET|CHILD_NOTES_DIR|ENTRYPOINT|SDK_HAS_HOST_AUTH_REFRESH|SESSION_ATTENDED))$/.test(k)) delete e[k];
+  return e;
+}
+
+// ---- 떠 있는지 보기, 띄우기, 끄기 ----
+const base = () => `http://127.0.0.1:${loadConfig().port}`;
+
+export async function ping() {
+  try {
+    const r = await fetch(`${base()}/api/ping`, { signal: AbortSignal.timeout(1500) });
+    const j = await r.json().catch(() => ({}));
+    return j.app === 'worklog' ? j : { other: true };
+  } catch { return null; }
+}
+
+export async function start(dir = SELF) {
+  const p = await ping();
+  if (p?.app) return { already: true, url: base() };
+  if (p?.other) throw new Error(`포트 ${loadConfig().port} 를 다른 프로그램이 쓰고 있어요.`);
+  ensureDirs();
+  const log = openSync(join(DATA_DIR, 'server.log'), 'a');
+  spawn(process.execPath, [scriptOf(dir), 'serve'], { detached: true, stdio: ['ignore', log, log], windowsHide: true, cwd: DATA_DIR, env: cleanEnv() }).unref();
+  for (let i = 0; i < 40; i++) { await sleep(250); if ((await ping())?.app) return { started: true, url: base() }; }
+  throw new Error(`캘린더가 뜨지 않았어요. ${join(DATA_DIR, 'server.log')} 를 봐 주세요.`);
+}
+
+export async function stop() {
+  if (!(await ping())?.app) return false;
+  try { await fetch(`${base()}/api/quit`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-worklog': '1' }, body: '{}', signal: AbortSignal.timeout(3000) }); } catch { /* 꺼지면서 끊긴다 */ }
+  for (let i = 0; i < 20; i++) { await sleep(200); if (!(await ping())) return true; }
+  return false;
+}
+
+export function openBrowser(url) {
+  try {
+    if (WIN) spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    else spawn(MAC ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+  } catch { /* 못 열면 주소만 알려 준다 */ }
+}
+
+// ---- 컴퓨터를 켤 때 저절로 뜨기 ----
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const PLIST = join(homedir(), 'Library', 'LaunchAgents', 'local.worklog.plist');
+const DESKTOP = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'autostart', 'worklog.desktop');
+const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export function autostartOn(dir) {
+  const node = process.execPath;
+  const script = scriptOf(dir);
+  if (WIN) {
+    execFileSync('reg', ['add', RUN_KEY, '/v', 'worklog', '/t', 'REG_SZ', '/d', `"${node}" "${script}" start`, '/f'], { stdio: 'ignore' });
+    return 'Windows 시작 프로그램';
+  }
+  if (MAC) {
+    mkdirSync(join(homedir(), 'Library', 'LaunchAgents'), { recursive: true });
+    writeFileSync(PLIST, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.worklog</string>
+  <key>ProgramArguments</key><array><string>${xml(node)}</string><string>${xml(script)}</string><string>start</string></array>
+  <key>RunAtLoad</key><true/>
+</dict></plist>
+`);
+    return 'macOS 로그인 항목(LaunchAgent)';
+  }
+  mkdirSync(join(DESKTOP, '..'), { recursive: true });
+  writeFileSync(DESKTOP, `[Desktop Entry]\nType=Application\nName=worklog\nExec="${node}" "${script}" start\nX-GNOME-Autostart-enabled=true\n`);
+  return '로그인할 때 자동 실행(autostart)';
+}
+
+export function autostartOff() {
+  try {
+    if (WIN) execFileSync('reg', ['delete', RUN_KEY, '/v', 'worklog', '/f'], { stdio: 'ignore' });
+    else rmSync(MAC ? PLIST : DESKTOP, { force: true });
+  } catch { /* 등록된 적이 없으면 그대로 둔다 */ }
+}
+
+// ---- Claude Code 에 연결 등록 ----
+const sh = (cmd, opt = {}) => execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: 40000, env: cleanEnv(), windowsHide: true, ...opt });
+export const hasClaude = () => { try { sh('claude --version'); return true; } catch { return false; } };
+export const claudeLoggedIn = () => { try { return JSON.parse(sh('claude auth status')).loggedIn === true; } catch { return null; } };
+export function mcpOff() { try { sh('claude mcp remove --scope user worklog'); } catch { /* 없으면 그대로 */ } }
+export function mcpOn(dir) {
+  mcpOff();
+  sh(`claude mcp add --scope user worklog -- ${q(process.execPath)} ${q(scriptOf(dir))} mcp`);
+}
+
+// ---- 새 버전 받기 ----
+function slugOf(dir) {
+  const r = pkgOf(dir).repository;
+  const m = /github(?:\.com)?[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(typeof r === 'string' ? r : r?.url ?? '');
+  return m ? `${m[1]}/${m[2]}` : '';
+}
+
+async function download(slug) {
+  if (!slug) throw new Error('받아 올 곳이 적혀 있지 않아요.');
+  const res = await fetch(`https://codeload.github.com/${slug}/tar.gz/refs/heads/main`, { signal: AbortSignal.timeout(30000) });
+  if (!res.ok) throw new Error(`새 버전을 받지 못했어요 (${res.status}).`);
+  const tmp = mkdtempSync(join(tmpdir(), 'worklog-'));
+  const tgz = join(tmp, 'app.tgz');
+  const out = join(tmp, 'x');
+  mkdirSync(out);
+  writeFileSync(tgz, Buffer.from(await res.arrayBuffer()));
+  // Windows 는 기본으로 들어 있는 tar 를 쓴다(다른 tar 는 C: 를 서버 이름으로 읽는다).
+  const tar = WIN ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  execFileSync(tar, ['-xzf', tgz, '-C', out, '--strip-components=1'], { stdio: 'ignore' });
+  if (!existsSync(scriptOf(out))) { rmSync(tmp, { recursive: true, force: true }); throw new Error('받은 파일이 이상해요.'); }
+  return { dir: out, cleanup: () => rmSync(tmp, { recursive: true, force: true }) };
+}
+
+function copyApp(from) {
+  mkdirSync(APP_DIR, { recursive: true });
+  for (const part of PARTS) {
+    if (!existsSync(join(from, part))) continue;
+    rmSync(join(APP_DIR, part), { recursive: true, force: true });
+    cpSync(join(from, part), join(APP_DIR, part), { recursive: true });
+  }
+}
+
+// ---- 명령 ----
+export async function install({ here = false, open = true } = {}) {
+  ensureDirs();
+  const out = [];
+  await stop();
+  let dir = SELF;
+  if (!here && SELF !== APP_DIR) {
+    // 가장 새 것을 받아 본다. 못 받으면(인터넷 없음, 비공개 저장소) 지금 가진 것을 쓴다.
+    let src = SELF;
+    let cleanup = () => {};
+    try { const d = await download(slugOf(SELF)); src = d.dir; cleanup = d.cleanup; } catch { /* 지금 가진 것으로 */ }
+    copyApp(src);
+    cleanup();
+    dir = APP_DIR;
+  }
+  out.push(`프로그램: ${dir} (버전 ${versionOf(dir)})`);
+  out.push(`기록: ${join(DATA_DIR, 'days')}`);
+
+  try { out.push(`저절로 뜨기: ${autostartOn(dir)}에 등록했어요.`); }
+  catch (e) { out.push(`저절로 뜨기: 등록하지 못했어요 (${e.message}).`); }
+
+  if (hasClaude()) {
+    try { mcpOn(dir); out.push('Claude Code: 연결을 등록했어요. 새로 연 세션에서 "오늘 작업 정리해 줘"라고 하면 돼요.'); }
+    catch (e) { out.push(`Claude Code: 연결을 등록하지 못했어요 (${String(e.message).split('\n')[0]}).`); }
+    if (claudeLoggedIn() === false) out.push('  터미널용 Claude Code 에 로그인되어 있지 않아요. 정한 시각의 자동 정리를 쓰려면 터미널에서 claude 를 열고 /login 을 한 번 해 주세요.');
+  } else out.push('Claude Code: 이 컴퓨터에 없어서 건너뛰었어요. 정리는 캘린더의 "정리하기"에서 글을 복사해 쓰는 AI 에게 넘기면 돼요.');
+
+  const s = await start(dir);
+  out.push(`캘린더: ${s.url}`);
+  if (open) openBrowser(s.url);
+  return out;
+}
+
+export async function uninstall() {
+  autostartOff();
+  if (hasClaude()) mcpOff();
+  await stop();
+  return ['저절로 뜨기와 Claude Code 연결을 지우고 캘린더를 껐어요.', `모은 기록과 프로그램은 ${DATA_DIR} 에 그대로 있어요. 필요 없으면 그 폴더를 지우면 돼요.`];
+}
+
+export async function update() {
+  if (SELF !== APP_DIR) return ['여기는 설치된 자리가 아니에요. 이 폴더의 코드를 직접 고치거나 git pull 로 받으면 돼요.'];
+  const before = versionOf(APP_DIR);
+  const d = await download(slugOf(APP_DIR));
+  await stop();
+  copyApp(d.dir);
+  d.cleanup();
+  const s = await start(APP_DIR);
+  return [`버전 ${before} → ${versionOf(APP_DIR)}`, `캘린더: ${s.url}`];
+}

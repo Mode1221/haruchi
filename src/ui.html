@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>업무 캘린더</title>
+<style>
+  :root { --bg:#f5f4f0; --card:#fff; --line:#e7e4dd; --text:#2b2a27; --muted:#8b877f; --accent:#3d7a6c; --accent-soft:#e6f1ee; --warn:#a2622a; --warn-soft:#fbf1e4; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.5 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  header { display:flex; align-items:center; gap:10px; padding:14px 20px 10px; }
+  header h1 { font-size:16px; margin:0 6px 0 0; font-weight:700; }
+  header .who { color:var(--muted); }
+  header .sp { flex:1; }
+  .btn { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:5px 12px; cursor:pointer; }
+  .btn:hover { border-color:#cfcabf; }
+  .btn.pri { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .nav { display:flex; align-items:center; gap:4px; }
+  .nav b { min-width:96px; text-align:center; font-size:14px; }
+  .nav .btn { padding:3px 10px; }
+  main { padding:0 20px 20px; }
+  .cal { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:10px; }
+  .dow, .grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
+  .dow div { text-align:center; color:var(--muted); font-size:12px; padding:2px 0 6px; }
+  .cell { min-height:118px;border:1px solid var(--line); border-radius:12px; padding:6px 8px; cursor:pointer; background:#fdfcfa; overflow:hidden; }
+  .cell.off { visibility:hidden; }
+  .cell:hover { border-color:#cfcabf; }
+  .cell.sel { border-color:var(--accent); background:var(--accent-soft); }
+  .cell .n { font-weight:600; display:inline-block; min-width:20px; }
+  .cell.today .n { background:var(--accent); color:#fff; border-radius:999px; padding:0 6px; }
+  .cell ol { margin:3px 0 0; padding:0; list-style:none; }
+  .cell li { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
+  .cell li::before { content:"· "; color:var(--muted); }
+  .cell .more, .cell .raw { color:var(--muted); font-size:12px; margin-top:3px; }
+  #day { width:620px; padding:0; max-height:86vh; overflow:hidden; }
+  #day[open] { display:flex; flex-direction:column; }
+  .dhead { display:flex; align-items:center; gap:8px; padding:12px 14px 10px 18px; border-bottom:1px solid var(--line); }
+  .dhead b { font-size:15px; flex:1; }
+  .panel { padding:14px 18px 16px; overflow:auto; overscroll-behavior:contain; }
+  /* 창이 떠 있는 동안에는 뒤 화면이 따라 움직이지 않게 한다. */
+  html:has(dialog[open]) { overflow:hidden; }
+  .sum { white-space:pre-wrap; background:#faf9f6; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:0 0 8px; font:inherit; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .hint { color:var(--muted); margin:0 0 10px; }
+  .note { background:var(--warn-soft); color:var(--warn); border-radius:12px; padding:10px 12px; margin-bottom:10px; }
+  .note textarea { width:100%; min-height:110px; margin:8px 0 6px; border:1px solid var(--line); border-radius:10px; padding:8px; background:#fff; color:var(--text); resize:vertical; }
+  details { border-top:1px solid var(--line); padding:8px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  summary span { color:var(--muted); font-weight:400; }
+  .item { padding:6px 0 0; }
+  .item .t { color:var(--muted); font-size:12px; }
+  .item .p { margin:2px 0 0 0; padding-left:10px; border-left:2px solid var(--line); white-space:pre-wrap; overflow-wrap:anywhere; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; padding-top:6px; }
+  .chip { background:#f3f1ec; border-radius:999px; padding:1px 8px; font-size:12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  dialog { border:1px solid var(--line); border-radius:16px; padding:16px 18px; width:420px; max-width:92vw; }
+  dialog::backdrop { background:rgba(40,38,34,.25); }
+  dialog h2 { font-size:15px; margin:0 0 10px; }
+  .f { display:grid; grid-template-columns:120px 1fr; gap:8px 10px; align-items:center; margin-bottom:12px; }
+  .f input, .f select, .f textarea { border:1px solid var(--line); border-radius:10px; padding:5px 8px; background:#fff; width:100%; }
+  .f small { grid-column:2; color:var(--muted); margin-top:-6px; }
+  #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#2b2a27; color:#fff; border-radius:999px; padding:6px 14px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  #toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>업무 캘린더</h1>
+  <span class="who" id="who"></span>
+  <span class="sp"></span>
+  <div class="nav">
+    <button class="btn" id="prev" aria-label="이전 달">‹</button>
+    <b id="ym"></b>
+    <button class="btn" id="next" aria-label="다음 달">›</button>
+  </div>
+  <button class="btn" id="goToday">오늘</button>
+  <button class="btn" id="openSet">설정</button>
+</header>
+<main>
+  <section class="cal">
+    <div class="dow"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div>
+    <div class="grid" id="grid"></div>
+  </section>
+</main>
+
+<dialog id="day" aria-labelledby="dayTitle">
+  <div class="dhead"><b id="dayTitle"></b><button class="btn" id="dayClose">닫기</button></div>
+  <div class="panel" id="panel"></div>
+</dialog>
+
+<dialog id="set">
+  <h2>설정</h2>
+  <div class="f">
+    <label for="sWorker">이름</label><input id="sWorker" maxlength="40">
+    <label for="sStart">하루의 경계</label>
+    <select id="sStart"></select>
+    <small>이 시각 전에 한 일은 전날로 쳐요.</small>
+    <label for="sAt">자동 정리 시각</label><input id="sAt" type="time">
+    <small>정리하는 AI 가 "이 컴퓨터의 Claude Code"일 때만 이 시각에 저절로 정리해요. 비워 두면 하지 않아요.</small>
+    <label for="sAi">정리하는 AI</label>
+    <select id="sAi">
+      <option value="session">말을 건 AI 세션</option>
+      <option value="claude-cli">이 컴퓨터의 Claude Code</option>
+    </select>
+    <label for="sDetail">형식</label>
+    <select id="sDetail">
+      <option value="titles">제목만</option>
+      <option value="brief">제목과 한두 줄 설명</option>
+    </select>
+    <label for="sEx">뺄 사이트</label><textarea id="sEx" rows="3" placeholder="한 줄에 하나씩. 예: youtube.com"></textarea>
+    <small>적은 사이트는 방문 기록에서 빼요.</small>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin:0">
+    <button class="btn" id="setCancel">닫기</button>
+    <button class="btn pri" id="setSave">저장</button>
+  </div>
+</dialog>
+<div id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return e;
+};
+const pad = (n) => String(n).padStart(2, '0');
+const hhmm = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const api = async (path, body) => {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-worklog': '1' }, body: JSON.stringify(body) } : undefined);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || '요청 실패');
+  return j;
+};
+// 열린 창(dialog)은 화면 맨 위층에 떠서, 알림도 그 안으로 옮겨야 가려지지 않는다.
+const toast = (msg) => { const t = $('#toast'); (document.querySelector('dialog[open]') || document.body).append(t); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); };
+const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast('복사했어요'); } catch { toast('복사하지 못했어요'); } };
+const items = (text) => (text || '').split('\n').map((l) => /^\s*\d+\.\s+(.*)$/.exec(l)?.[1]).filter(Boolean);
+
+const st = { ym: '', sel: '', month: { days: {}, today: '' }, pending: null, busy: false };
+
+async function loadMonth() {
+  st.month = await api('/api/month?ym=' + st.ym);
+  $('#who').textContent = st.month.worker;
+  const [y, m] = st.ym.split('-').map(Number);
+  $('#ym').textContent = y + '년 ' + m + '월';
+  const grid = $('#grid');
+  grid.replaceChildren();
+  const first = new Date(y, m - 1, 1).getDay();
+  const last = new Date(y, m, 0).getDate();
+  for (let i = 0; i < first; i++) grid.append(el('div', { class: 'cell off' }));
+  for (let d = 1; d <= last; d++) {
+    const day = st.ym + '-' + pad(d);
+    const info = st.month.days[day];
+    const cell = el('div', { class: 'cell' + (day === st.month.today ? ' today' : '') + (day === st.sel ? ' sel' : ''), onclick: () => select(day) }, el('span', { class: 'n' }, d));
+    if (info?.summary) {
+      const list = items(info.summary);
+      cell.append(el('ol', {}, list.slice(0, 4).map((t) => el('li', { title: t }, t))));
+      if (list.length > 4) cell.append(el('div', { class: 'more' }, '외 ' + (list.length - 4) + '건'));
+    } else if (info) {
+      const c = info.counts;
+      const parts = [c.sessions && 'AI 세션 ' + c.sessions, c.commits && '커밋 ' + c.commits, (c.pages + c.searches) && '웹 ' + (c.pages + c.searches)].filter(Boolean);
+      cell.append(el('div', { class: 'raw' }, parts.length ? parts.join(' · ') : '기록 없음'));
+    }
+    grid.append(cell);
+  }
+}
+
+const dayDlg = $('#day');
+const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+// 날짜 칸을 누르면 그날 내용을 창으로 띄운다.
+async function select(day) {
+  st.sel = day; st.pending = null;
+  if (day.slice(0, 7) !== st.ym) st.ym = day.slice(0, 7);
+  const [y, m, d] = day.split('-').map(Number);
+  $('#dayTitle').textContent = m + '월 ' + d + '일 ' + DOW[new Date(y, m - 1, d).getDay()] + '요일';
+  await Promise.all([loadMonth(), loadDay()]);
+  if (!dayDlg.open) dayDlg.showModal();
+  $('#panel').scrollTop = 0;
+}
+$('#dayClose').onclick = () => dayDlg.close();
+dayDlg.addEventListener('click', (e) => { if (e.target === dayDlg) dayDlg.close(); }); // 바깥 어두운 곳을 누르면 닫는다
+dayDlg.addEventListener('close', () => { st.sel = ''; st.pending = null; document.querySelector('.cell.sel')?.classList.remove('sel'); });
+
+async function act(label, fn) {
+  if (st.busy) return;
+  st.busy = true; toast(label);
+  try { await fn(); } catch (e) { toast(e.message); } finally { st.busy = false; }
+  await Promise.all([loadMonth(), st.sel && loadDay()]);
+}
+const collect = () => act('기록을 모으는 중이에요', () => api('/api/collect', { d: st.sel }));
+const summarize = () => act('정리하는 중이에요', async () => { const r = await api('/api/summarize', { d: st.sel }); st.pending = r.ok ? null : r.prompt; });
+
+async function loadDay() {
+  const { rec } = await api('/api/day?d=' + st.sel);
+  const p = $('#panel');
+  p.replaceChildren();
+  if (!rec) {
+    p.append(el('p', { class: 'hint' }, '이날 모은 기록이 없어요.'), el('div', { class: 'row' }, el('button', { class: 'btn pri', onclick: collect }, '기록 모으기')));
+    return;
+  }
+  if (rec.summary) {
+    p.append(el('pre', { class: 'sum' }, rec.summary.text));
+    p.append(el('div', { class: 'row' },
+      el('button', { class: 'btn pri', onclick: () => copy(rec.summary.text) }, '복사'),
+      el('button', { class: 'btn', onclick: summarize }, '다시 정리'),
+      el('button', { class: 'btn', onclick: collect }, '기록 다시 모으기')));
+    p.append(el('p', { class: 'hint' }, hhmm(rec.summary.at) + '에 정리했어요.'));
+  } else {
+    p.append(el('p', { class: 'hint' }, '기록은 모였고 아직 정리하지 않았어요.'));
+    p.append(el('div', { class: 'row' }, el('button', { class: 'btn pri', onclick: summarize }, '정리하기'), el('button', { class: 'btn', onclick: collect }, '기록 다시 모으기')));
+  }
+  if (rec.summaryError) p.append(el('div', { class: 'note' }, hhmm(rec.summaryError.at) + '에 정리하지 못했어요. ' + rec.summaryError.message));
+  if (st.pending) {
+    const ta = el('textarea', { placeholder: 'AI 가 써 준 정리본을 여기에 붙여 넣으세요.' });
+    p.append(el('div', { class: 'note' },
+      '지금은 정리를 "말을 건 AI 세션"이 맡도록 되어 있어요. 쓰는 AI 에게 "오늘 작업 정리해 줘"라고 하면 이 칸이 채워져요. 연결이 안 된 AI 라면 아래 글을 복사해 넘기고, 받은 정리본을 붙여 넣으세요.',
+      el('div', { class: 'row', style: 'margin:8px 0 0' }, el('button', { class: 'btn', onclick: () => copy(st.pending) }, 'AI 에게 넘길 글 복사')),
+      ta,
+      el('button', { class: 'btn pri', onclick: () => act('저장하는 중이에요', async () => { await api('/api/summary', { d: st.sel, text: ta.value }); st.pending = null; }) }, '정리본 저장')));
+  }
+  const src = rec.sources || {};
+  const ss = src.claudeCode?.sessions || [];
+  const cs = src.git?.commits || [];
+  const qs = src.browser?.searches || [];
+  const pg = src.browser?.pages || [];
+  if (ss.length) p.append(el('details', {}, el('summary', {}, 'AI 세션 ', el('span', {}, ss.length + '개')),
+    ss.map((s) => el('div', { class: 'item' },
+      el('div', {}, s.title || '(제목 없음)'),
+      el('div', { class: 't' }, hhmm(s.first) + '~' + hhmm(s.last) + ' · 지시 ' + s.prompts.length + '번' + (s.files.length ? ' · 바꾼 파일 ' + s.files.length + '개' : '')),
+      s.prompts.slice(0, 30).map((q) => el('div', { class: 'p' }, hhmm(q.t) + ' ' + q.text.slice(0, 240)))))));
+  if (cs.length) p.append(el('details', {}, el('summary', {}, '커밋 ', el('span', {}, cs.length + '건')),
+    cs.map((c) => el('div', { class: 'item' }, el('div', {}, c.subject), el('div', { class: 't' }, hhmm(c.t) + ' · ' + c.repo + ' · 파일 ' + c.files + '개')))));
+  if (qs.length) p.append(el('details', {}, el('summary', {}, '검색어 ', el('span', {}, qs.length + '번')),
+    el('div', { class: 'chips' }, [...new Set(qs.map((q) => q.q))].map((q) => el('span', { class: 'chip', title: q }, q)))));
+  if (pg.length) {
+    const hosts = new Map();
+    for (const v of pg) hosts.set(v.host, (hosts.get(v.host) || 0) + 1);
+    const top = [...hosts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30);
+    p.append(el('details', {}, el('summary', {}, '들른 사이트 ', el('span', {}, pg.length + '번')),
+      el('div', { class: 'chips' }, top.map(([h, n]) => el('span', { class: 'chip' }, h + ' ' + n)))));
+  }
+  if (!ss.length && !cs.length && !qs.length && !pg.length) p.append(el('p', { class: 'hint' }, '이날은 남은 기록이 없어요.'));
+}
+
+function shift(n) { const [y, m] = st.ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); st.ym = d.getFullYear() + '-' + pad(d.getMonth() + 1); loadMonth(); }
+$('#prev').onclick = () => shift(-1);
+$('#next').onclick = () => shift(1);
+$('#goToday').onclick = () => select(st.month.today);
+
+const dlg = $('#set');
+for (let h = 0; h <= 8; h++) $('#sStart').append(el('option', { value: h }, h === 0 ? '자정' : '새벽 ' + h + '시'));
+$('#openSet').onclick = async () => {
+  const c = await api('/api/config');
+  $('#sWorker').value = c.worker; $('#sStart').value = c.dayStartsAt; $('#sAt').value = c.summarizeAt || '';
+  $('#sAi').value = c.summarizer; $('#sDetail').value = c.detail; $('#sEx').value = (c.browser.excludeDomains || []).join('\n');
+  dlg.dataset.browser = JSON.stringify(c.browser);
+  dlg.showModal();
+};
+$('#setCancel').onclick = () => dlg.close();
+$('#setSave').onclick = async () => {
+  const browser = JSON.parse(dlg.dataset.browser || '{}');
+  browser.excludeDomains = $('#sEx').value.split('\n').map((s) => s.trim().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter(Boolean);
+  await api('/api/config', { worker: $('#sWorker').value, dayStartsAt: Number($('#sStart').value), summarizeAt: $('#sAt').value, summarizer: $('#sAi').value, detail: $('#sDetail').value, browser });
+  dlg.close(); toast('저장했어요'); loadMonth();
+};
+
+(async () => {
+  const now = new Date();
+  st.ym = now.getFullYear() + '-' + pad(now.getMonth() + 1);
+  await loadMonth();
+})();
+</script>
+</body>
+</html>

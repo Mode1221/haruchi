@@ -1,0 +1,11 @@
+# 이 폴더에는 다른 작업 파일도 섞여 있어서, 도구에 속한 것만 올린다.
+/*
+!/.gitignore
+!/README.md
+!/package.json
+!/bin/
+!/src/
+!/test/
+!/fixtures/
+*.log
+.env*
