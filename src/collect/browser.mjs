@@ -78,25 +78,30 @@ function readHistory(file, startMs, endMs, DatabaseSync) {
   return rows;
 }
 
-// 이 컴퓨터에 있는 브라우저 프로필 목록. 방문 기록은 읽지 않고 이름만 본다.
+// 브라우저가 프로필마다 적어 둔 이름과 로그인한 계정(크롬은 구글 계정).
+function infoOf(root) {
+  try { return JSON.parse(readFileSync(join(root, 'Local State'), 'utf8')).profile?.info_cache ?? {}; } catch { return {}; }
+}
+export const accountOf = (info) => String(info?.user_name ?? '').trim().toLowerCase().slice(0, 120);
+
+// 이 컴퓨터에 있는 브라우저 프로필 목록. 방문 기록은 읽지 않고 이름과 계정만 본다.
 export function listProfiles() {
   const out = [];
   for (const [browser, root] of Object.entries(roots())) {
     if (!existsSync(root)) continue;
-    let names = {};
-    try { names = JSON.parse(readFileSync(join(root, 'Local State'), 'utf8')).profile?.info_cache ?? {}; } catch { /* 이름 없이 진행 */ }
+    const names = infoOf(root);
     let dirs = [];
     try { dirs = readdirSync(root, { withFileTypes: true }); } catch { continue; }
     for (const dir of dirs) {
       if (!dir.isDirectory() || !(dir.name === 'Default' || /^Profile \d+$/.test(dir.name))) continue;
       if (!existsSync(join(root, dir.name, 'History'))) continue;
-      out.push({ id: `${browser}/${dir.name}`, browser, name: String(names[dir.name]?.name ?? dir.name).slice(0, 60) });
+      out.push({ id: `${browser}/${dir.name}`, browser, name: String(names[dir.name]?.name ?? dir.name).slice(0, 60), account: accountOf(names[dir.name]) });
     }
   }
   return out;
 }
 
-export async function collectBrowser({ start, end, excludeProfiles = [], excludeDomains = [] }) {
+export async function collectBrowser({ start, end, excludeProfiles = [], excludeAccounts = [], excludeDomains = [] }) {
   let DatabaseSync;
   try { ({ DatabaseSync } = await import('node:sqlite')); } catch { return { available: false, reason: 'Node 22.5 이상이 필요해요.', searches: [], pages: [], profiles: [] }; }
   const startMs = start.getTime();
@@ -107,14 +112,16 @@ export async function collectBrowser({ start, end, excludeProfiles = [], exclude
   const profiles = [];
   for (const [browser, root] of Object.entries(roots())) {
     if (!existsSync(root)) continue;
-    let names = {};
-    try { names = JSON.parse(readFileSync(join(root, 'Local State'), 'utf8')).profile?.info_cache ?? {}; } catch { /* 이름 없이 진행 */ }
+    const names = infoOf(root);
     for (const dir of readdirSync(root, { withFileTypes: true })) {
       if (!dir.isDirectory() || !(dir.name === 'Default' || /^Profile \d+$/.test(dir.name))) continue;
       const file = join(root, dir.name, 'History');
       if (!existsSync(file)) continue;
       const id = `${browser}/${dir.name}`;
       if (excludeProfiles.includes(id)) continue;
+      // 계정으로 끈 것은 그 계정으로 로그인한 프로필을 모두 건너뛴다(나중에 새로 만든 프로필도).
+      const account = accountOf(names[dir.name]);
+      if (account && excludeAccounts.includes(account)) continue;
       let rows = [];
       try { rows = readHistory(file, startMs, endMs, DatabaseSync); } catch { continue; }
       let n = 0;

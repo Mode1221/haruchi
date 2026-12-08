@@ -23,7 +23,7 @@ export async function collectDay(day, cfg = loadConfig()) {
   const dirs = [...new Set([...sources.claudeCode.sessions.map((s) => s.cwd).filter(Boolean), ...touched, ...(cfg.git.extraRepos ?? [])])];
   sources.git = cfg.sources.git ? collectGit({ ...range, dirs }) : { available: false, commits: [] };
   sources.browser = cfg.sources.browser
-    ? await collectBrowser({ ...range, excludeProfiles: cfg.browser.excludeProfiles, excludeDomains: cfg.browser.excludeDomains })
+    ? await collectBrowser({ ...range, excludeProfiles: cfg.browser.excludeProfiles, excludeAccounts: cfg.browser.excludeAccounts ?? [], excludeDomains: cfg.browser.excludeDomains })
     : { available: false, searches: [], pages: [], profiles: [] };
   const prev = readDay(day);
   const rec = redactDeep({ day, worker: cfg.worker, range: { start: start.getTime(), end: end.getTime() }, collectedAt: Date.now(), sources });
