@@ -58,8 +58,9 @@
   #set { max-height:90vh; overflow:auto; overscroll-behavior:contain; }
   .profs { border:1px solid var(--line); border-radius:10px; padding:4px 8px; max-height:132px; overflow:auto; background:#fff; }
   .profs label { display:flex; align-items:center; gap:6px; padding:2px 0; }
-  .profs input { width:auto; }
-  .profs span { color:var(--muted); font-size:12px; }
+  .f .profs input { width:auto; flex:none; margin:0; }
+  .profs b { font-weight:400; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .profs span { color:var(--muted); font-size:12px; flex:none; }
   .sum-edit { width:100%; min-height:200px; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:0 0 8px; background:#fff; resize:vertical; line-height:1.5; }
   .del { border:0; background:none; color:var(--muted); cursor:pointer; padding:0; text-decoration:underline; font-size:12px; }
   .foot { border-top:1px solid var(--line); margin-top:8px; padding-top:10px; display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:12px; }
@@ -204,8 +205,8 @@ async function select(day) {
   $('#panel').scrollTop = 0;
 }
 $('#dayClose').onclick = () => dayDlg.close();
-dayDlg.addEventListener('click', (e) => { if (e.target === dayDlg) dayDlg.close(); }); // 바깥 어두운 곳을 누르면 닫는다
-dayDlg.addEventListener('close', () => { st.sel = ''; st.pending = null; document.querySelector('.cell.sel')?.classList.remove('sel'); });
+dayDlg.addEventListener('click', (e) => { if (e.target === dayDlg && !st.editing) dayDlg.close(); }); // 바깥 어두운 곳을 누르면 닫는다(고치는 중에는 글이 날아가지 않게 그대로 둔다)
+dayDlg.addEventListener('close', () => { st.sel = ''; st.pending = null; st.editing = false; document.querySelector('.cell.sel')?.classList.remove('sel'); });
 
 async function act(label, fn) {
   if (st.busy) return;
@@ -229,7 +230,8 @@ async function loadDay() {
     // 정리본을 손으로 고친다.
     const ta = el('textarea', { class: 'sum-edit' });
     ta.value = rec.summary.text;
-    p.append(ta, el('div', { class: 'row' },
+    ta.rows = Math.min(20, rec.summary.text.split('\n').length + 1);
+    p.append(ta,el('div', { class: 'row' },
       el('button', { class: 'btn pri', onclick: () => act('저장하는 중이에요', async () => { await api('/api/summary', { d: st.sel, text: ta.value }); st.editing = false; }) }, '저장'),
       el('button', { class: 'btn', onclick: () => { st.editing = false; loadDay(); } }, '취소')));
   } else if (rec.summary) {
@@ -312,7 +314,7 @@ $('#openSet').onclick = async () => {
   box.replaceChildren();
   try {
     const { profiles } = await api('/api/profiles');
-    for (const pr of profiles) box.append(el('label', {}, el('input', { type: 'checkbox', 'data-id': pr.id, checked: !off.has(pr.id) }), pr.name, el('span', {}, pr.id)));
+    for (const pr of profiles) box.append(el('label', {}, el('input', { type: 'checkbox', 'data-id': pr.id, checked: !off.has(pr.id) }), el('b', { title: pr.name }, pr.name), el('span', {}, pr.id)));
     if (!profiles.length) box.append(el('span', {}, '찾은 브라우저가 없어요.'));
   } catch { box.append(el('span', {}, '목록을 불러오지 못했어요.')); }
   dlg.showModal();
