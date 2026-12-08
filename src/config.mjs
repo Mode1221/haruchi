@@ -23,11 +23,12 @@ export const DEFAULTS = {
   keepDays: 0,                 // 자세한 기록 보관 기간(일). 0 이면 계속 둔다. 정리본은 지우지 않는다.
   sources: { claudeCode: true, git: true, browser: true },
   browser: {
-    excludeAccounts: [],       // 모으지 않을 계정 (브라우저에 로그인한 메일 주소)
-    excludeProfiles: [],       // 계정 없이 쓰는 프로필 가운데 모으지 않을 것 (예: "Chrome/Profile 3")
+    accounts: [],              // 방문 기록을 모을 계정 (브라우저에 로그인한 메일 주소). 비어 있으면 모으지 않는다.
+    profiles: [],              // 로그인하지 않은 프로필 가운데 모을 것 (예: "Chrome/Profile 3")
     excludeDomains: [],        // 기록에서 뺄 사이트
   },
   git: { extraRepos: [] },     // AI 세션에 안 잡힌 저장소 경로
+  guided: false,               // 처음 안내를 끝냈는지
   port: 4747,
 };
 
@@ -60,7 +61,7 @@ export function loadConfig() {
   };
 }
 
-const EDITABLE = ['worker', 'dayStartsAt', 'summarizeAt', 'summarizer', 'detail', 'extra', 'keepDays', 'sources', 'browser', 'git'];
+const EDITABLE = ['worker', 'dayStartsAt', 'summarizeAt', 'summarizer', 'detail', 'extra', 'keepDays', 'sources', 'browser', 'git', 'guided'];
 const strings = (a, max) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.length <= max).slice(0, 200) : []);
 
 export function saveConfig(patch) {
@@ -78,7 +79,8 @@ export function saveConfig(patch) {
   next.keepDays = [0, 30, 90, 180, 365].includes(Number(next.keepDays)) ? Number(next.keepDays) : 0;
   // 밖에서 들어온 값은 모양을 다시 맞춘다. 모르는 값이 설정 파일에 섞이지 않게.
   next.sources = { claudeCode: next.sources?.claudeCode !== false, git: next.sources?.git !== false, browser: next.sources?.browser !== false };
-  next.browser = { excludeAccounts: strings(next.browser?.excludeAccounts, 120).map((a) => a.trim().toLowerCase()).filter(Boolean), excludeProfiles: strings(next.browser?.excludeProfiles, 80), excludeDomains: strings(next.browser?.excludeDomains, 120) };
+  next.guided = next.guided === true;
+  next.browser = { accounts: strings(next.browser?.accounts, 120).map((a) => a.trim().toLowerCase()).filter(Boolean), profiles: strings(next.browser?.profiles, 80), excludeDomains: strings(next.browser?.excludeDomains, 120) };
   next.git = { extraRepos: strings(next.git?.extraRepos, 400) };
   writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2), { mode: 0o600 });
   lock(CONFIG_FILE, 0o600);

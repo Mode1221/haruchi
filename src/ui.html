@@ -110,7 +110,15 @@
   .chips { display:flex; flex-wrap:wrap; gap:4px; padding-top:6px; }
   .chip { background:#f3f1ec; border-radius:999px; padding:1px 8px; font-size:12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   dialog { border:1px solid var(--line); border-radius:16px; padding:16px 18px; width:460px; max-width:92vw; }
-  #set { max-height:90vh; overflow:auto; overscroll-behavior:contain; }
+  #set, #guide { max-height:90vh; overflow:auto; overscroll-behavior:contain; }
+  .gsub { color:var(--muted); margin:-4px 0 12px; }
+  .gs { list-style:none; margin:0 0 12px; padding:0; counter-reset:g; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+  .gs li { counter-increment:g; position:relative; padding:10px 12px 10px 42px; border:1px solid var(--line); border-radius:12px; }
+  .gs li::before { content:counter(g); position:absolute; left:12px; top:10px; width:20px; height:20px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-size:12px; font-weight:700; display:grid; place-items:center; }
+  .gs .lab { display:flex; align-items:baseline; justify-content:space-between; }
+  .gs p { margin:2px 0 0; color:var(--muted); }
+  .gs .profs { margin:6px 0; }
+  .gs .profs input { margin:0; flex:none; }
   .profs { border:1px solid var(--line); border-radius:10px; padding:4px 8px; max-height:152px; overflow:auto; background:#fff; }
   .f .lab { display:flex; align-items:baseline; justify-content:space-between; }
   .f .lab .del { font-size:12px; }
@@ -193,7 +201,7 @@
     <label for="sExtra">추가 요청</label><textarea id="sExtra" rows="2" maxlength="300" placeholder="예: 프로젝트별로 묶어 줘"></textarea>
     <h3>브라우저 기록</h3>
     <div class="lab"><label>계정</label><button type="button" class="del" id="sProfAll" hidden></button></div><div class="profs" id="sProfs"></div>
-    <small>브라우저에 로그인한 계정이에요(크롬은 구글 계정). 체크한 계정의 방문 기록만 모으니, 개인 계정은 체크를 풀어 두세요.</small>
+    <small>브라우저에 로그인한 계정이에요(크롬은 구글 계정). 체크한 계정의 방문 기록만 모아요.</small>
     <label for="sEx">제외할 사이트</label><textarea id="sEx" rows="2" placeholder="한 줄에 하나씩. 예: youtube.com"></textarea>
     <small>여기 적은 사이트는 기록하지 않아요.</small>
     <h3>보관</h3>
@@ -207,9 +215,27 @@
     </select>
     <small>기간이 지난 날은 정리본만 남기고 원본(요청, 커밋, 방문 기록)을 지워요. <span id="sUsage"></span></small>
   </div>
-  <div class="row" style="justify-content:flex-end;margin:0">
+  <div class="row" style="justify-content:flex-end;align-items:center;margin:0">
+    <button type="button" class="del" id="openGuide" style="margin-right:auto">사용 방법 보기</button>
     <button class="btn" id="setCancel">닫기</button>
     <button class="btn pri" id="setSave">저장</button>
+  </div>
+</dialog>
+
+<dialog id="guide" aria-labelledby="gTitle">
+  <h2 id="gTitle">업무 캘린더 시작하기</h2>
+  <p class="gsub">하루 동안 한 일을 스스로 모아 두었다가 일간 보고로 정리해 주는 도구예요.</p>
+  <ol class="gs">
+    <li><b>모으는 기록</b>
+      <p>Claude Code 세션과 git 커밋을 날짜별로 모아요. 기록은 이 컴퓨터에만 저장돼요.</p></li>
+    <li><div class="lab"><b>브라우저 계정</b><button type="button" class="del" id="gProfAll" hidden></button></div>
+      <div class="profs" id="gProfs"></div>
+      <p>업무에 쓰는 계정을 체크하면 그 계정의 검색어와 방문 사이트도 모아요. 지금 고르지 않아도 설정에서 바꿀 수 있어요.</p></li>
+    <li><b>일간 보고</b>
+      <p>날짜 칸을 누르면 그날 기록이 열려요. Claude Code에 "오늘 작업 정리해 줘"라고 하거나 날짜 창에서 "정리하기"를 누르면 일간 보고가 만들어져요. 지난 기록은 위쪽 "찾기"에서 찾아요.</p></li>
+  </ol>
+  <div class="row" style="justify-content:flex-end;margin:0">
+    <button class="btn pri" id="gStart">시작하기</button>
   </div>
 </dialog>
 <div id="toast"></div>
@@ -541,22 +567,12 @@ $('#next').onclick = () => shift(1);
 $('#goToday').onclick = () => select(st.month.today);
 
 const dlg = $('#set');
-for (let h = 0; h <= 8; h++) $('#sStart').append(el('option', { value: h }, h === 0 ? '자정' : '새벽 ' + h + '시'));
-$('#openSet').onclick = async () => {
-  const c = await api('/api/config');
-  $('#sWorker').value = c.worker; $('#sStart').value = c.dayStartsAt; $('#sAt').value = c.summarizeAt || '';
-  $('#sAi').value = c.summarizer; $('#sDetail').value = c.detail; $('#sEx').value = (c.browser.excludeDomains || []).join('\n');
-  $('#sExtra').value = c.extra || ''; $('#sKeep').value = String(c.keepDays || 0);
-  $('#sUsage').textContent = '';
-  api('/api/usage').then((u) => { $('#sUsage').textContent = '지금 ' + u.days + '일치 기록이 ' + (u.bytes < 1048576 ? Math.max(1, Math.round(u.bytes / 1024)) + 'KB' : (u.bytes / 1048576).toFixed(1) + 'MB') + '를 쓰고 있어요.'; }).catch(() => {});
-  dlg.dataset.browser = JSON.stringify(c.browser);
-  // 계정: 체크된 것만 모은다. 같은 계정으로 로그인한 프로필은 한 줄로 묶고, 로그인하지 않은 프로필은 프로필 이름으로 보여 준다.
-  const offP = new Set(c.browser.excludeProfiles || []);
-  const offA = new Set(c.browser.excludeAccounts || []);
-  const box = $('#sProfs');
-  const all = $('#sProfAll');
+// 계정 목록: 체크한 것만 모은다. 같은 계정으로 로그인한 프로필은 한 줄로 묶고, 로그인하지 않은 프로필은 프로필 이름으로 보여 준다.
+async function fillAccounts(box, all, browser) {
+  const onA = new Set(browser.accounts || []);
+  const onP = new Set(browser.profiles || []);
   const boxes = () => [...box.querySelectorAll('input[type=checkbox]')];
-  const syncAll = () => { all.hidden = boxes().length < 4; all.textContent = boxes().every((b) => b.checked) ? '전체 해제' : '전체 선택'; };
+  const syncAll = () => { all.hidden = boxes().length < 4; all.textContent = boxes().length && boxes().every((b) => b.checked) ? '전체 해제' : '전체 선택'; };
   all.onclick = () => { const on = !boxes().every((b) => b.checked); for (const b of boxes()) b.checked = on; syncAll(); };
   box.onchange = syncAll;
   box.replaceChildren();
@@ -568,35 +584,70 @@ $('#openSet').onclick = async () => {
       if (!rows.has(key)) rows.set(key, { account: pr.account, browser: pr.browser, names: [], ids: [] });
       rows.get(key).names.push(pr.name); rows.get(key).ids.push(pr.id);
     }
-    const list = [...rows.values()].sort((a, b) => (a.account ? 0 : 1) - (b.account ? 0 : 1) || (a.account || a.names[0]).localeCompare(b.account || b.names[0]));
+    const list = [...rows.values()];
+    for (const r of list) r.on = r.account ? onA.has(r.account) : r.ids.some((id) => onP.has(id));
+    // 체크한 계정이 위로, 로그인하지 않은 프로필은 아래로.
+    list.sort((a, b) => (a.on ? 0 : 1) - (b.on ? 0 : 1) || (a.account ? 0 : 1) - (b.account ? 0 : 1) || (a.account || a.names[0]).localeCompare(b.account || b.names[0]));
     for (const r of list) {
-      const on = r.account ? !offA.has(r.account) && !r.ids.some((id) => offP.has(id)) : !offP.has(r.ids[0]);
       const sub = r.account ? r.browser + ' · ' + r.names.join(', ') : r.browser + ' · 로그인 안 함';
-      box.append(el('label', {}, el('input', { type: 'checkbox', 'data-account': r.account || '', 'data-ids': r.ids.join('|'), checked: on }), el('b', { title: r.account || r.names[0] }, r.account || r.names[0]), el('span', { title: sub }, sub)));
+      box.append(el('label', {}, el('input', { type: 'checkbox', 'data-account': r.account || '', 'data-ids': r.ids.join('|'), checked: r.on }), el('b', { title: r.account || r.names[0] }, r.account || r.names[0]), el('span', { title: sub }, sub)));
     }
     if (!profiles.length) box.append(el('span', {}, '찾은 브라우저가 없어요.'));
   } catch { box.append(el('span', {}, '목록을 불러오지 못했어요.')); }
   syncAll();
+}
+// 목록에서 체크한 것. 목록을 못 불러왔으면 null(저장된 값을 건드리지 않게).
+const pickedOf = (box) => {
+  const boxes = [...box.querySelectorAll('input[type=checkbox]')];
+  if (!boxes.length) return null;
+  const on = boxes.filter((b) => b.checked);
+  return { accounts: [...new Set(on.map((b) => b.dataset.account).filter(Boolean))], profiles: on.filter((b) => !b.dataset.account).flatMap((b) => b.dataset.ids.split('|')) };
+};
+for (let h = 0; h <= 8; h++) $('#sStart').append(el('option', { value: h }, h === 0 ? '자정' : '새벽 ' + h + '시'));
+$('#openSet').onclick = async () => {
+  const c = await api('/api/config');
+  $('#sWorker').value = c.worker; $('#sStart').value = c.dayStartsAt; $('#sAt').value = c.summarizeAt || '';
+  $('#sAi').value = c.summarizer; $('#sDetail').value = c.detail; $('#sEx').value = (c.browser.excludeDomains || []).join('\n');
+  $('#sExtra').value = c.extra || ''; $('#sKeep').value = String(c.keepDays || 0);
+  $('#sUsage').textContent = '';
+  api('/api/usage').then((u) => { $('#sUsage').textContent = '지금 ' + u.days + '일치 기록이 ' + (u.bytes < 1048576 ? Math.max(1, Math.round(u.bytes / 1024)) + 'KB' : (u.bytes / 1048576).toFixed(1) + 'MB') + '를 쓰고 있어요.'; }).catch(() => {});
+  dlg.dataset.browser = JSON.stringify(c.browser);
+  await fillAccounts($('#sProfs'), $('#sProfAll'), c.browser);
   dlg.showModal();
 };
 $('#setCancel').onclick = () => dlg.close();
 $('#setSave').onclick = async () => {
   const browser = JSON.parse(dlg.dataset.browser || '{}');
   browser.excludeDomains = $('#sEx').value.split('\n').map((s) => s.trim().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter(Boolean);
-  const boxes = [...document.querySelectorAll('#sProfs input[type=checkbox]')];
-  if (boxes.length) {
-    const off = boxes.filter((b) => !b.checked);
-    browser.excludeAccounts = [...new Set(off.map((b) => b.dataset.account).filter(Boolean))];
-    browser.excludeProfiles = off.filter((b) => !b.dataset.account).flatMap((b) => b.dataset.ids.split('|'));
-  }
+  Object.assign(browser, pickedOf($('#sProfs')) || {});
   await api('/api/config', { worker: $('#sWorker').value, dayStartsAt: Number($('#sStart').value), summarizeAt: $('#sAt').value, summarizer: $('#sAi').value, detail: $('#sDetail').value, extra: $('#sExtra').value, keepDays: Number($('#sKeep').value), browser });
   dlg.close(); toast('저장했어요'); loadMonth();
+};
+
+// 처음 안내: 무엇을 모으는지, 브라우저 계정 고르기, 일간 보고 만드는 법.
+const guide = $('#guide');
+async function openGuide() {
+  const c = await api('/api/config');
+  await fillAccounts($('#gProfs'), $('#gProfAll'), c.browser);
+  guide.showModal();
+}
+$('#openGuide').onclick = () => { dlg.close(); openGuide(); };
+$('#gStart').onclick = async () => {
+  const c = await api('/api/config');
+  const picked = pickedOf($('#gProfs'));
+  const changed = picked && JSON.stringify([picked.accounts, picked.profiles]) !== JSON.stringify([c.browser.accounts || [], c.browser.profiles || []]);
+  await api('/api/config', { guided: true, browser: Object.assign(c.browser, picked || {}) });
+  guide.close();
+  // 계정을 바꿨으면 오늘 기록을 바로 다시 모아서 칸에 보이게 한다.
+  if (changed && st.month.today) { toast('기록을 모으는 중이에요'); try { await api('/api/collect', { d: st.month.today }); } catch { /* 다음 자동 모으기 때 채워진다 */ } }
+  loadMonth();
 };
 
 (async () => {
   const now = new Date();
   st.ym = now.getFullYear() + '-' + pad(now.getMonth() + 1);
   await loadMonth();
+  try { if (!(await api('/api/config')).guided) openGuide(); } catch { /* 안내 없이 진행 */ }
 })();
 </script>
 </body>

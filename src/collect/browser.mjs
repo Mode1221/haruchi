@@ -101,7 +101,8 @@ export function listProfiles() {
   return out;
 }
 
-export async function collectBrowser({ start, end, excludeProfiles = [], excludeAccounts = [], excludeDomains = [] }) {
+// accounts: 읽을 계정(메일 주소), profileIds: 로그인하지 않은 프로필 가운데 읽을 것. 고르지 않은 것은 읽지 않는다.
+export async function collectBrowser({ start, end, accounts = [], profileIds = [], excludeDomains = [] }) {
   let DatabaseSync;
   try { ({ DatabaseSync } = await import('node:sqlite')); } catch { return { available: false, reason: 'Node 22.5 이상이 필요해요.', searches: [], pages: [], profiles: [] }; }
   const startMs = start.getTime();
@@ -118,10 +119,8 @@ export async function collectBrowser({ start, end, excludeProfiles = [], exclude
       const file = join(root, dir.name, 'History');
       if (!existsSync(file)) continue;
       const id = `${browser}/${dir.name}`;
-      if (excludeProfiles.includes(id)) continue;
-      // 계정으로 끈 것은 그 계정으로 로그인한 프로필을 모두 건너뛴다(나중에 새로 만든 프로필도).
       const account = accountOf(names[dir.name]);
-      if (account && excludeAccounts.includes(account)) continue;
+      if (!(account ? accounts.includes(account) : profileIds.includes(id))) continue;
       let rows = [];
       try { rows = readHistory(file, startMs, endMs, DatabaseSync); } catch { continue; }
       let n = 0;
