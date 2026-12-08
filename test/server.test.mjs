@@ -32,7 +32,7 @@ test('열쇠가 없으면 화면도 기록도 내주지 않는다', async () => 
   const page = await fetch(`${base}/`);
   assert.equal(page.status, 401);
   assert.ok(!(await page.text()).includes('id="grid"'));
-  for (const path of ['/api/month?ym=2026-12', '/api/day?d=2026-12-02', '/api/config', '/api/profiles']) assert.equal((await fetch(base + path)).status, 401, path);
+  for (const path of ['/api/month?ym=2026-12', '/api/day?d=2026-12-02', '/api/config', '/api/profiles', '/api/search?q=test']) assert.equal((await fetch(base + path)).status, 401, path);
   const ping = await (await fetch(`${base}/api/ping`)).json();
   assert.deepEqual(Object.keys(ping).sort(), ['app', 'version']); // 설치 경로(계정 이름이 들어 있다)는 알려 주지 않는다
 });
@@ -91,4 +91,20 @@ test('하루 기록: 정리본 저장, 손으로 고치기, 지우기', async ()
   r = await (await fetch(`${base}/api/delete`, { method: 'POST', headers: keyed(), body: JSON.stringify({ d }) })).json();
   assert.equal(r.deleted, true);
   assert.equal((await (await fetch(`${base}/api/day?d=${d}`, { headers: keyed() })).json()).rec, null);
+});
+
+test('찾기: 띄어 쓴 말이 모두 든 줄을 날짜별로 돌려주고, 지운 날은 나오지 않는다', async () => {
+  const d = '2026-12-03';
+  await fetch(`${base}/api/collect`, { method: 'POST', headers: keyed(), body: JSON.stringify({ d }) });
+  await fetch(`${base}/api/summary`, { method: 'POST', headers: keyed(), body: JSON.stringify({ d, text: '26.12.03 업무 내용 정리\n1. 결제 화면 수정\n\n2. 로그인 오류 확인' }) });
+  const find = async (q) => (await fetch(`${base}/api/search?q=${encodeURIComponent(q)}`, { headers: keyed() })).json();
+  let r = await find('화면 결제');
+  assert.equal(r.total, 1);
+  assert.deepEqual(r.days.map((x) => x.day), [d]);
+  assert.equal(r.days[0].hits[0].kind, 'summary');
+  assert.equal(r.days[0].hits[0].text, '결제 화면 수정');
+  assert.equal((await find('결제 로그인')).total, 0); // 서로 다른 줄에 있으면 찾지 않는다
+  assert.equal((await find('결')).total, 0); // 한 글자는 찾지 않는다
+  await fetch(`${base}/api/delete`, { method: 'POST', headers: keyed(), body: JSON.stringify({ d }) });
+  assert.equal((await find('화면 결제')).total, 0);
 });

@@ -9,8 +9,8 @@
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:13px/1.5 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; }
   button, input, select, textarea { font:inherit; color:inherit; }
-  header { display:flex; align-items:center; gap:10px; padding:14px 20px 10px; }
-  header h1 { font-size:16px; margin:0 6px 0 0; font-weight:700; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:14px 20px 10px; }
+  header h1 { font-size:16px; margin:0 6px 0 0; font-weight:700; white-space:nowrap; }
   header .who { color:var(--muted); }
   header .sp { flex:1; }
   .btn { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:5px 12px; cursor:pointer; }
@@ -34,11 +34,72 @@
   .cell li { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
   .cell li::before { content:"· "; color:var(--muted); }
   .cell .more, .cell .raw { color:var(--muted); font-size:12px; margin-top:3px; }
-  #day { width:620px; padding:0; max-height:86vh; overflow:hidden; }
+  /* 날짜 창: 평소에는 정리본만 보이고, 자세한 기록을 고르면 오른쪽으로 넓어진다. */
+  #day { width:540px; max-width:94vw; padding:0; max-height:86vh; margin-top:7vh; overflow:hidden; transition:width .16s ease; }
+  #day.wide { width:1120px; height:86vh; }
   #day[open] { display:flex; flex-direction:column; }
   .dhead { display:flex; align-items:center; gap:8px; padding:12px 14px 10px 18px; border-bottom:1px solid var(--line); }
   .dhead b { font-size:15px; flex:1; }
-  .panel { padding:14px 18px 16px; overflow:auto; overscroll-behavior:contain; }
+  .dbody { display:flex; flex:1; min-height:0; }
+  .panel { flex:1 1 auto; min-width:0; padding:14px 18px 16px; overflow:auto; overscroll-behavior:contain; }
+  #day.wide .panel { flex:0 0 440px; }
+  .side { display:none; flex:1 1 0; min-width:0; flex-direction:column; border-left:1px solid var(--line); background:#fbfaf7; }
+  #day.wide .side { display:flex; }
+  .shead { display:flex; align-items:center; gap:8px; padding:9px 12px 9px 16px; border-bottom:1px solid var(--line); }
+  .shead b { font-size:14px; white-space:nowrap; }
+  .find { flex:1; min-width:0; border:1px solid var(--line); border-radius:999px; padding:4px 12px; background:#fff; }
+  .sbody { flex:1; overflow:auto; overscroll-behavior:contain; padding:10px 16px 16px; }
+  @media (max-width:860px) { #day.wide .panel { display:none; } }
+  @media (prefers-reduced-motion:reduce) { #day { transition:none; } }
+  .src { display:flex; align-items:center; gap:8px; width:100%; border:1px solid var(--line); border-radius:10px; background:#fff; padding:7px 10px; margin-top:5px; cursor:pointer; text-align:left; }
+  .src:hover { border-color:#cfcabf; }
+  .src.on { border-color:var(--accent); background:var(--accent-soft); }
+  .src b { font-weight:600; }
+  .src span { color:var(--muted); flex:1; }
+  .src i { font-style:normal; color:var(--muted); }
+  .axis { position:relative; height:16px; margin:0 11px 2px; color:var(--muted); font-size:11px; }
+  .axis span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+  .card { border:1px solid var(--line); border-radius:12px; background:#fff; margin-bottom:6px; }
+  .card > summary { display:block; padding:8px 10px; cursor:pointer; list-style:none; }
+  .card > summary::-webkit-details-marker { display:none; }
+  .car { display:inline-block; color:var(--muted); font-size:10px; transition:transform .12s; }
+  details[open] > summary .car { transform:rotate(90deg); }
+  .ti { display:flex; gap:6px; align-items:baseline; font-weight:600; }
+  .me { color:var(--muted); font-size:12px; padding-left:16px; }
+  .lane { position:relative; height:10px; margin-top:6px; background:#f3f1ec; border-radius:999px; }
+  .lane i { position:absolute; top:2px; width:6px; height:6px; margin-left:-3px; border-radius:50%; background:var(--accent); opacity:.7; }
+  .cbody { border-top:1px solid var(--line); padding:4px 10px 8px; }
+  .ex { display:grid; grid-template-columns:38px minmax(0,1fr); gap:0 6px; padding:5px 0; border-bottom:1px dashed var(--line); cursor:pointer; }
+  .ex:last-of-type { border-bottom:0; }
+  .ex .t, .li .t { color:var(--muted); font-size:12px; }
+  .ex .q { white-space:pre-wrap; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .ex.open .q, .ex.full .q { display:block; }
+  .ex .a { display:none; grid-column:2; margin-top:4px; padding:6px 8px; background:#f7f6f2; border-radius:8px; color:#5d5a54; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; }
+  .ex.open .a { display:block; }
+  .grp { display:flex; gap:6px; align-items:baseline; font-weight:600; margin:10px 0 4px; }
+  .grp:first-child { margin-top:0; }
+  .grp span { color:var(--muted); font-weight:400; font-size:12px; }
+  .card.pad { padding:4px 10px; }
+  .li { display:grid; grid-template-columns:38px minmax(0,1fr); gap:0 6px; padding:3px 0; overflow-wrap:anywhere; }
+  .li small { color:var(--muted); }
+  .hrow { display:flex !important; align-items:center; gap:8px; padding:5px 10px !important; }
+  .hrow .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hrow .bar { flex:0 0 70px; height:6px; background:#f3f1ec; border-radius:999px; overflow:hidden; }
+  .hrow .bar i { display:block; height:100%; background:var(--accent); opacity:.6; }
+  .hrow .ct { color:var(--muted); font-size:12px; min-width:36px; text-align:right; }
+  mark { background:#fde9a8; color:inherit; border-radius:3px; padding:0 1px; }
+  /* 모든 날에서 찾기 */
+  #find { width:640px; padding:0; max-height:86vh; margin-top:7vh; overflow:hidden; }
+  #find[open] { display:flex; flex-direction:column; }
+  .fres { overflow:auto; overscroll-behavior:contain; padding:10px 16px 16px; }
+  .fd { display:flex; gap:8px; align-items:baseline; width:100%; border:0; background:none; padding:8px 0 3px; cursor:pointer; text-align:left; font-weight:600; }
+  .fd span { color:var(--muted); font-weight:400; font-size:12px; }
+  .fh { display:flex; gap:8px; align-items:baseline; width:100%; border:1px solid var(--line); border-radius:10px; background:#fff; padding:5px 10px; margin-top:4px; cursor:pointer; text-align:left; }
+  .fh:hover { border-color:#cfcabf; }
+  .fh .k { flex:none; background:#f3f1ec; border-radius:999px; padding:0 8px; font-size:12px; color:#5d5a54; }
+  .fh .x { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .fh .t { flex:none; color:var(--muted); font-size:12px; }
+  .fres .more { color:var(--muted); font-size:12px; padding:3px 2px 0; }
   /* 창이 떠 있는 동안에는 뒤 화면이 따라 움직이지 않게 한다. */
   html:has(dialog[open]) { overflow:hidden; }
   .sum { white-space:pre-wrap; background:#faf9f6; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:0 0 8px; font:inherit; }
@@ -46,12 +107,6 @@
   .hint { color:var(--muted); margin:0 0 10px; }
   .note { background:var(--warn-soft); color:var(--warn); border-radius:12px; padding:10px 12px; margin-bottom:10px; }
   .note textarea { width:100%; min-height:110px; margin:8px 0 6px; border:1px solid var(--line); border-radius:10px; padding:8px; background:#fff; color:var(--text); resize:vertical; }
-  details { border-top:1px solid var(--line); padding:8px 0; }
-  summary { cursor:pointer; font-weight:600; }
-  summary span { color:var(--muted); font-weight:400; }
-  .item { padding:6px 0 0; }
-  .item .t { color:var(--muted); font-size:12px; }
-  .item .p { margin:2px 0 0 0; padding-left:10px; border-left:2px solid var(--line); white-space:pre-wrap; overflow-wrap:anywhere; }
   .chips { display:flex; flex-wrap:wrap; gap:4px; padding-top:6px; }
   .chip { background:#f3f1ec; border-radius:999px; padding:1px 8px; font-size:12px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   dialog { border:1px solid var(--line); border-radius:16px; padding:16px 18px; width:460px; max-width:92vw; }
@@ -83,6 +138,7 @@
     <b id="ym"></b>
     <button class="btn" id="next" aria-label="다음 달">›</button>
   </div>
+  <button class="btn" id="openFind" title="모아 둔 모든 날에서 찾기 ( / )">찾기</button>
   <button class="btn" id="goToday">오늘</button>
   <button class="btn" id="openSet">설정</button>
 </header>
@@ -95,7 +151,18 @@
 
 <dialog id="day" aria-labelledby="dayTitle">
   <div class="dhead"><b id="dayTitle"></b><button class="btn" id="dayClose">닫기</button></div>
-  <div class="panel" id="panel"></div>
+  <div class="dbody">
+    <div class="panel" id="panel"></div>
+    <div class="side">
+      <div class="shead"><b id="sideTitle"></b><input class="find" id="sideFind" type="search" placeholder="이 안에서 찾기" autocomplete="off"><button class="btn" id="sideClose">접기</button></div>
+      <div class="sbody" id="sbody"></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="find" aria-label="기록에서 찾기">
+  <div class="shead"><input class="find" id="fq" type="search" placeholder="찾을 말. 예: 결제, 로그인 오류" autocomplete="off"><button class="btn" id="fClose">닫기</button></div>
+  <div class="fres" id="fres"></div>
 </dialog>
 
 <dialog id="set">
@@ -146,7 +213,7 @@ const el = (tag, attrs = {}, ...kids) => {
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
   }
-  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
   return e;
 };
 const pad = (n) => String(n).padStart(2, '0');
@@ -163,7 +230,33 @@ const toast = (msg) => { const t = $('#toast'); (document.querySelector('dialog[
 const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast('복사했어요'); } catch { toast('복사하지 못했어요'); } };
 const items = (text) => (text || '').split('\n').map((l) => /^\s*\d+\.\s+(.*)$/.exec(l)?.[1]).filter(Boolean);
 
-const st = { ym: '', sel: '', month: { days: {}, today: '' }, pending: null, busy: false, editing: false };
+const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+const labelOf = (day, year) => { const [y, m, d] = day.split('-').map(Number); return (year ? y + '년 ' : '') + m + '월 ' + d + '일 ' + DOW[new Date(y, m - 1, d).getDay()] + '요일'; };
+const baseOf = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || '';
+const sumOf = (list, k) => list.reduce((n, x) => n + (x[k] || 0), 0);
+// 찾기: 띄어 쓴 말이 모두 들어 있으면 맞는 것으로 치고, 맞은 글자에 색을 입힌다.
+const toksOf = (q) => String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+const hitAll = (text, toks) => { const low = String(text || '').toLowerCase(); return toks.every((t) => low.includes(t)); };
+function hl(text, toks) {
+  text = String(text ?? '');
+  if (!toks.length) return [text];
+  const low = text.toLowerCase();
+  const out = [];
+  let i = 0;
+  while (i < text.length) {
+    let at = -1, len = 0;
+    for (const t of toks) { const p = low.indexOf(t, i); if (p >= 0 && (at < 0 || p < at)) { at = p; len = t.length; } }
+    if (at < 0) break;
+    if (at > i) out.push(text.slice(i, at));
+    out.push(el('mark', {}, text.slice(at, at + len)));
+    i = at + len;
+  }
+  if (i < text.length) out.push(text.slice(i));
+  return out;
+}
+
+// side: 오른쪽에 펼친 기록 종류, filter: 그 안에서 찾는 말, openS: 펼쳐 둔 세션
+const st = { ym: '', sel: '', month: { days: {}, today: '' }, pending: null, busy: false, editing: false, rec: null, side: '', filter: '', openS: new Set() };
 
 async function loadMonth() {
   st.month = await api('/api/month?ym=' + st.ym);
@@ -193,20 +286,21 @@ async function loadMonth() {
 }
 
 const dayDlg = $('#day');
-const DOW = ['일', '월', '화', '수', '목', '금', '토'];
-// 날짜 칸을 누르면 그날 내용을 창으로 띄운다.
-async function select(day) {
+// 날짜 칸을 누르면 그날 내용을 창으로 띄운다. 찾기에서 넘어오면 찾던 종류를 오른쪽에 펼친 채로 연다.
+async function select(day, opts = {}) {
   st.sel = day; st.pending = null; st.editing = false;
+  st.side = opts.side || ''; st.filter = opts.filter || ''; st.openS = new Set();
   if (day.slice(0, 7) !== st.ym) st.ym = day.slice(0, 7);
-  const [y, m, d] = day.split('-').map(Number);
-  $('#dayTitle').textContent = m + '월 ' + d + '일 ' + DOW[new Date(y, m - 1, d).getDay()] + '요일';
+  $('#dayTitle').textContent = labelOf(day);
   await Promise.all([loadMonth(), loadDay()]);
   if (!dayDlg.open) dayDlg.showModal();
   $('#panel').scrollTop = 0;
 }
 $('#dayClose').onclick = () => dayDlg.close();
 dayDlg.addEventListener('click', (e) => { if (e.target === dayDlg && !st.editing) dayDlg.close(); }); // 바깥 어두운 곳을 누르면 닫는다(고치는 중에는 글이 날아가지 않게 그대로 둔다)
-dayDlg.addEventListener('close', () => { st.sel = ''; st.pending = null; st.editing = false; document.querySelector('.cell.sel')?.classList.remove('sel'); });
+$('#sideClose').onclick = () => { st.side = ''; st.filter = ''; renderSide(); };
+$('#sideFind').oninput = (e) => { st.filter = e.target.value; renderSide(); };
+dayDlg.addEventListener('close', () => { st.sel = ''; st.pending = null; st.editing = false; st.side = ''; st.filter = ''; dayDlg.classList.remove('wide'); document.querySelector('.cell.sel')?.classList.remove('sel'); });
 
 async function act(label, fn) {
   if (st.busy) return;
@@ -219,6 +313,17 @@ const summarize = () => act('정리하는 중이에요', async () => { const r =
 
 async function loadDay() {
   const { rec } = await api('/api/day?d=' + st.sel);
+  st.rec = rec;
+  renderMain();
+  renderSide();
+}
+
+const SRC = { sessions: 'AI 세션', commits: '커밋', searches: '검색어', pages: '들른 사이트' };
+const srcOf = (rec) => { const s = rec?.sources || {}; return { sessions: s.claudeCode?.sessions || [], commits: s.git?.commits || [], searches: s.browser?.searches || [], pages: s.browser?.pages || [] }; };
+
+// 왼쪽: 정리본과, 자세한 기록으로 가는 줄.
+function renderMain() {
+  const rec = st.rec;
   const p = $('#panel');
   p.replaceChildren();
   if (!rec) {
@@ -257,26 +362,19 @@ async function loadDay() {
       ta,
       el('button', { class: 'btn pri', onclick: () => act('저장하는 중이에요', async () => { await api('/api/summary', { d: st.sel, text: ta.value }); st.pending = null; }) }, '정리본 저장')));
   }
-  const src = rec.sources || {};
-  const ss = src.claudeCode?.sessions || [];
-  const cs = src.git?.commits || [];
-  const qs = src.browser?.searches || [];
-  const pg = src.browser?.pages || [];
-  if (ss.length) p.append(el('details', {}, el('summary', {}, 'AI 세션 ', el('span', {}, ss.length + '개')),
-    ss.map((s) => el('div', { class: 'item' },
-      el('div', {}, s.title || '(제목 없음)'),
-      el('div', { class: 't' }, hhmm(s.first) + '~' + hhmm(s.last) + ' · 지시 ' + s.prompts.length + '번' + (s.files.length ? ' · 바꾼 파일 ' + s.files.length + '개' : '')),
-      s.prompts.slice(0, 30).map((q) => el('div', { class: 'p' }, hhmm(q.t) + ' ' + q.text.slice(0, 240)))))));
-  if (cs.length) p.append(el('details', {}, el('summary', {}, '커밋 ', el('span', {}, cs.length + '건')),
-    cs.map((c) => el('div', { class: 'item' }, el('div', {}, c.subject), el('div', { class: 't' }, hhmm(c.t) + ' · ' + c.repo + ' · 파일 ' + c.files + '개')))));
-  if (qs.length) p.append(el('details', {}, el('summary', {}, '검색어 ', el('span', {}, qs.length + '번')),
-    el('div', { class: 'chips' }, [...new Set(qs.map((q) => q.q))].map((q) => el('span', { class: 'chip', title: q }, q)))));
-  if (pg.length) {
-    const hosts = new Map();
-    for (const v of pg) hosts.set(v.host, (hosts.get(v.host) || 0) + 1);
-    const top = [...hosts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30);
-    p.append(el('details', {}, el('summary', {}, '들른 사이트 ', el('span', {}, pg.length + '번')),
-      el('div', { class: 'chips' }, top.map(([h, n]) => el('span', { class: 'chip' }, h + ' ' + n)))));
+  const { sessions: ss, commits: cs, searches: qs, pages: pg } = srcOf(rec);
+  const more = {
+    sessions: ss.length + '개 · 시킨 말 ' + ss.reduce((n, s) => n + s.prompts.length, 0) + '번',
+    commits: cs.length + '건 · 저장소 ' + new Set(cs.map((c) => c.repo)).size + '곳',
+    searches: new Set(qs.map((q) => q.q)).size + '개',
+    pages: pg.length + '번 · ' + new Set(pg.map((v) => v.host)).size + '곳',
+  };
+  const lens = { sessions: ss.length, commits: cs.length, searches: qs.length, pages: pg.length };
+  for (const k of Object.keys(SRC)) {
+    if (!lens[k]) continue;
+    // 줄을 누르면 창이 오른쪽으로 넓어지며 그 기록이 펼쳐진다. 한 번 더 누르면 접힌다.
+    p.append(el('button', { class: 'src', 'data-k': k, onclick: () => { st.side = st.side === k ? '' : k; st.filter = ''; renderSide(); } },
+      el('b', {}, SRC[k]), el('span', {}, more[k]), el('i', {}, '›')));
   }
   if (gone) {
     const c = rec.trimmed.counts || {};
@@ -286,6 +384,140 @@ async function loadDay() {
     el('span', {}, '이 기록은 이 컴퓨터에만 있어요.'),
     el('button', { class: 'del', onclick: removeDay }, '이날 기록 지우기')));
 }
+
+// 오른쪽: 고른 종류의 자세한 기록. 위 칸에 글자를 넣으면 그 안에서 맞는 것만 남긴다.
+function renderSide() {
+  const src = srcOf(st.rec);
+  if (st.side && !src[st.side].length) st.side = '';
+  dayDlg.classList.toggle('wide', !!st.side);
+  for (const b of document.querySelectorAll('.src')) b.classList.toggle('on', b.dataset.k === st.side);
+  const body = $('#sbody');
+  body.replaceChildren();
+  if (!st.side) return;
+  $('#sideTitle').textContent = SRC[st.side];
+  const f = $('#sideFind');
+  if (f.value !== st.filter) f.value = st.filter;
+  const toks = toksOf(st.filter);
+  const kids = VIEW[st.side](src[st.side], toks).flat(Infinity).filter(Boolean);
+  body.append(...(kids.length ? kids : [el('p', { class: 'hint' }, '찾는 말이 들어간 기록이 없어요.')]));
+  body.scrollTop = 0;
+}
+
+// 시킨 말 한 줄. 평소에는 두 줄까지만 보이고, 누르면 전체와 그때 받은 답이 펼쳐진다.
+function exRow(p, toks) {
+  // 찾는 중에는 맞은 글자가 가려지지 않게 시킨 말을 다 보여 주고, 답에서만 맞았으면 답도 편다.
+  const row = el('div', { class: 'ex' + (toks.length ? ' full' : '') + (toks.length && !hitAll(p.text, toks) ? ' open' : '') },
+    el('span', { class: 't' }, hhmm(p.t)),
+    el('div', { class: 'q' }, hl(p.text, toks)),
+    p.answer ? el('div', { class: 'a' }, hl(p.answer, toks)) : null);
+  row.addEventListener('click', () => { if (!String(getSelection())) row.classList.toggle('open'); }); // 글자를 긁는 중에는 접지 않는다
+  return row;
+}
+
+const VIEW = {
+  // AI 세션: 세션마다 접힌 카드 하나. 점 띠로 하루 중 언제 일했는지 보인다.
+  sessions(list, toks) {
+    const H = 3600e3;
+    const lo = new Date(Math.min(...list.map((s) => s.first))); lo.setMinutes(0, 0, 0);
+    const hi = new Date(Math.max(...list.map((s) => s.last))); if (hi.getMinutes() || hi.getSeconds()) hi.setHours(hi.getHours() + 1, 0, 0, 0);
+    const a = lo.getTime();
+    const b = Math.max(a + H, hi.getTime());
+    const hours = Math.round((b - a) / H);
+    const step = hours <= 10 ? 1 : hours <= 20 ? 2 : 3;
+    const pos = (t) => Math.min(100, Math.max(0, (t - a) / (b - a) * 100)) + '%';
+    const axis = el('div', { class: 'axis' });
+    for (let i = 0; i <= hours; i += step) axis.append(el('span', { style: 'left:' + (i / hours * 100) + '%' }, new Date(a + i * H).getHours() + '시'));
+    const cards = list.map((s) => {
+      const exs = s.prompts.filter((p) => !toks.length || hitAll(p.text + '\n' + (p.answer || ''), toks));
+      const files = (s.files || []).filter((f) => !toks.length || hitAll(f, toks));
+      const titleHit = toks.length && hitAll(s.title || '', toks);
+      if (toks.length && !exs.length && !files.length && !titleHit) return null;
+      const shown = toks.length && !exs.length ? (titleHit ? s.prompts : []) : exs; // 제목만 맞으면 시킨 말은 다 보여 준다
+      const meta = [baseOf(s.cwd), s.branch && s.branch !== 'HEAD' && s.branch, hhmm(s.first) + '~' + hhmm(s.last), '시킨 말 ' + s.prompts.length + '번',
+        s.files?.length && '바꾼 파일 ' + s.files.length + '개', s.commits && '커밋 ' + s.commits + '번'].filter(Boolean).join(' · ');
+      const d = el('details', { class: 'card', open: toks.length ? true : (st.openS.has(s.id) || list.length === 1) },
+        el('summary', {},
+          el('div', { class: 'ti' }, el('span', { class: 'car' }, '▸'), el('span', {}, hl(s.title || '(제목 없음)', toks))),
+          el('div', { class: 'me', title: s.cwd || '' }, meta),
+          el('div', { class: 'lane' }, s.prompts.map((p) => el('i', { style: 'left:' + pos(p.t), title: hhmm(p.t) })))),
+        el('div', { class: 'cbody' },
+          shown.slice(0, 300).map((p) => exRow(p, toks)),
+          files.length ? el('div', { class: 'chips' }, files.slice(0, 12).map((f) => el('span', { class: 'chip', title: f }, hl(baseOf(f), toks))), files.length > 12 ? el('span', { class: 'chip' }, '외 ' + (files.length - 12) + '개') : null) : null));
+      d.addEventListener('toggle', () => { if (!toks.length) { if (d.open) st.openS.add(s.id); else st.openS.delete(s.id); } });
+      return d;
+    }).filter(Boolean);
+    if (!cards.length) return [];
+    return [toks.length ? null : el('p', { class: 'hint' }, '세션을 누르면 시킨 말이 시간순으로 펼쳐져요. 줄을 누르면 전체와 그때 받은 답이 보여요.'), axis, cards];
+  },
+  // 커밋: 저장소별로 묶는다.
+  commits(list, toks) {
+    const by = new Map();
+    for (const c of list) { if (toks.length && !hitAll(c.subject + ' ' + c.repo, toks)) continue; if (!by.has(c.repo)) by.set(c.repo, []); by.get(c.repo).push(c); }
+    return [...by.entries()].flatMap(([repo, cs]) => [
+      el('div', { class: 'grp' }, el('b', {}, hl(repo, toks)), el('span', {}, cs.length + '건 · +' + sumOf(cs, 'added') + ' -' + sumOf(cs, 'removed'))),
+      el('div', { class: 'card pad' }, cs.map((c) => el('div', { class: 'li' }, el('span', { class: 't' }, hhmm(c.t)),
+        el('div', {}, hl(c.subject, toks), el('small', {}, ' 파일 ' + c.files + '개'))))),
+    ]);
+  },
+  // 검색어: 같은 말은 처음 한 번만, 시간순으로.
+  searches(list, toks) {
+    const seen = new Set();
+    const rows = list.filter((q) => { if (seen.has(q.q) || (toks.length && !hitAll(q.q, toks))) return false; seen.add(q.q); return true; });
+    if (!rows.length) return [];
+    return [el('div', { class: 'card pad' }, rows.map((q) => el('div', { class: 'li' }, el('span', { class: 't' }, hhmm(q.t)), el('div', {}, hl(q.q, toks), el('small', {}, ' ' + (q.engine || ''))))))];
+  },
+  // 들른 사이트: 많이 간 곳부터. 누르면 그 사이트에서 본 페이지 제목이 펼쳐진다.
+  pages(list, toks) {
+    const by = new Map();
+    for (const v of list) { if (toks.length && !hitAll(v.host + ' ' + (v.title || ''), toks)) continue; if (!by.has(v.host)) by.set(v.host, []); by.get(v.host).push(v); }
+    const rows = [...by.entries()].sort((x, y) => y[1].length - x[1].length);
+    const max = rows[0]?.[1].length || 1;
+    return rows.slice(0, 80).map(([host, vs]) => {
+      const titles = new Map(); // 제목별 처음 본 시각과 횟수
+      for (const v of vs) { const k = v.title || '(제목 없음)'; const o = titles.get(k) || { t: v.t, n: 0 }; o.n++; titles.set(k, o); }
+      return el('details', { class: 'card', open: !!toks.length && rows.length <= 8 },
+        el('summary', { class: 'hrow' }, el('span', { class: 'car' }, '▸'), el('span', { class: 'nm' }, hl(host, toks)),
+          el('span', { class: 'bar' }, el('i', { style: 'width:' + Math.max(4, vs.length / max * 100) + '%' })), el('span', { class: 'ct' }, vs.length + '번')),
+        el('div', { class: 'cbody' }, [...titles.entries()].slice(0, 40).map(([t, o]) => el('div', { class: 'li' }, el('span', { class: 't' }, hhmm(o.t)),
+          el('div', {}, hl(t, toks), o.n > 1 ? el('small', {}, ' ' + o.n + '번') : null)))));
+    });
+  },
+};
+
+// 모든 날에서 찾기. 결과를 누르면 그날 창이 그 기록을 펼친 채로 열린다.
+const findDlg = $('#find');
+const KIND = { summary: '정리', session: '세션', prompt: '시킨 말', answer: '받은 답', file: '파일', commit: '커밋', search: '검색어', page: '사이트' };
+const SIDE_OF = { session: 'sessions', prompt: 'sessions', answer: 'sessions', file: 'sessions', commit: 'commits', search: 'searches', page: 'pages' };
+let findSeq = 0;
+async function runFind() {
+  const q = $('#fq').value.trim();
+  const box = $('#fres');
+  const seq = ++findSeq;
+  if (q.replace(/\s/g, '').length < 2) { box.replaceChildren(el('p', { class: 'hint' }, '두 글자 이상 넣으면 모아 둔 모든 날에서 찾아요. 띄어 쓰면 그 말이 모두 들어간 줄만 찾아요.')); return; }
+  let r;
+  try { r = await api('/api/search?q=' + encodeURIComponent(q)); } catch (e) { if (seq === findSeq) box.replaceChildren(el('p', { class: 'hint' }, e.message)); return; }
+  if (seq !== findSeq) return; // 그사이 더 친 글자가 있으면 늦게 온 답은 버린다
+  if (!r.days.length) { box.replaceChildren(el('p', { class: 'hint' }, '찾는 말이 들어간 기록이 없어요.')); return; }
+  const toks = toksOf(q);
+  const go = (day, side) => { findDlg.close(); select(day, { side, filter: side ? q : '' }); };
+  box.replaceChildren(
+    el('p', { class: 'hint' }, r.days.length + '일에서 ' + r.total + '건을 찾았어요.' + (r.more ? ' 가까운 ' + r.days.length + '일만 보여요.' : '')),
+    ...r.days.map((d) => el('div', {},
+      el('button', { class: 'fd', onclick: () => go(d.day, '') }, labelOf(d.day, true), el('span', {}, d.total + '건')),
+      d.hits.map((h) => el('button', { class: 'fh', onclick: () => go(d.day, SIDE_OF[h.kind] || '') },
+        el('span', { class: 'k' }, KIND[h.kind] || h.kind), el('span', { class: 'x' }, hl(h.text, toks)), h.t ? el('span', { class: 't' }, hhmm(h.t)) : null)),
+      d.total > d.hits.length ? el('div', { class: 'more' }, '외 ' + (d.total - d.hits.length) + '건') : null)));
+  box.scrollTop = 0;
+}
+const openFind = () => { findDlg.showModal(); const i = $('#fq'); i.focus(); i.select(); runFind(); };
+$('#openFind').onclick = openFind;
+$('#fClose').onclick = () => findDlg.close();
+$('#fq').oninput = () => { clearTimeout(runFind.h); runFind.h = setTimeout(runFind, 180); };
+findDlg.addEventListener('click', (e) => { if (e.target === findDlg) findDlg.close(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
+  e.preventDefault(); openFind();
+});
 
 async function removeDay() {
   if (!confirm('이날 모은 기록과 정리본을 모두 지울까요? 되돌릴 수 없어요.')) return;

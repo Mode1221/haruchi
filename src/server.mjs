@@ -10,6 +10,7 @@ import { collectDay } from './collect/index.mjs';
 import { listProfiles } from './collect/browser.mjs';
 import { countsOf, deleteDay, listDays, readDay, saveSummary, saveSummaryError, trimOlderThan } from './store.mjs';
 import { headerOf, summarize } from './summarize.mjs';
+import { search } from './search.mjs';
 
 const UI = fileURLToPath(new URL('./ui.html', import.meta.url));
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -97,6 +98,7 @@ export function serve(cfg0 = loadConfig()) {
         if (!isDay(d)) return json(res, 400, { error: 'bad day' });
         return json(res, 200, { day: d, header: headerOf(d), rec: readDay(d) });
       }
+      if (req.method === 'GET' && url.pathname === '/api/search') return json(res, 200, search((url.searchParams.get('q') ?? '').slice(0, 100)));
       if (req.method === 'GET' && url.pathname === '/api/config') return json(res, 200, cfg);
       if (req.method === 'GET' && url.pathname === '/api/profiles') return json(res, 200, { profiles: listProfiles() });
 

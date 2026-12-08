@@ -1,11 +1,13 @@
 // 하루치 기록을 파일 하나로 둔다: ~/.worklog/days/2026-12-08.json
-import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CACHE_DIR, DAYS_DIR, ensureDirs } from './config.mjs';
 import { isDay } from './day.mjs';
 
 const fileOf = (day) => join(DAYS_DIR, `${day}.json`);
 export const cacheOf = (day) => join(CACHE_DIR, `cc-${day}.json`);
+// 그날 파일이 바뀌었는지 알아보는 표시(없는 날은 빈 글자).
+export const stampOf = (day) => { try { const s = statSync(fileOf(day)); return `${s.mtimeMs}:${s.size}`; } catch { return ''; } };
 
 export function readDay(day) {
   if (!isDay(day) || !existsSync(fileOf(day))) return null;

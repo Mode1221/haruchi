@@ -120,3 +120,13 @@ test('저장소 찾기: 폴더에서 위로 올라가며 찾고, worktree 는 �
   assert.ok(r && r.top && r.common.endsWith('.git'));
   assert.equal(repoOf('/'), null);
 });
+
+test('찾기용 줄: 정리본, 시킨 말, 받은 답, 커밋, 검색어, 페이지를 종류와 함께 편다', async () => {
+  const { linesOf } = await import('../src/search.mjs');
+  const rec = sample();
+  rec.summary = { text: '26.12.02 업무 내용 정리\n1. 배포' };
+  rec.sources.git.commits = [{ t: 1, repo: 'r', subject: 'fix login' }];
+  rec.sources.browser = { searches: [{ t: 1, q: 'node sqlite' }, { t: 2, q: 'node sqlite' }], pages: [{ t: 1, host: 'example.com', title: 'Docs' }] };
+  const got = linesOf(rec).map((l) => `${l.kind}:${l.text}`);
+  assert.deepEqual(got, ['summary:배포', 'session:t', 'prompt:배포해', 'answer:끝', 'commit:fix login (r)', 'search:node sqlite', 'page:Docs · example.com']);
+});
