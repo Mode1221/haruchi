@@ -191,7 +191,7 @@
     <label for="sExtra">추가 요청</label><textarea id="sExtra" rows="2" maxlength="300" placeholder="예: 프로젝트별로 묶어 줘"></textarea>
     <h3>브라우저 기록</h3>
     <label>브라우저 프로필</label><div class="profs" id="sProfs"></div>
-    <small>체크한 프로필의 방문 기록만 모아요. 개인용 프로필은 체크를 풀어 두세요.</small>
+    <small>브라우저 오른쪽 위 사람 아이콘으로 바꾸는 사용자예요. 보통 구글 계정마다 하나씩 있어요. 체크한 것의 방문 기록만 모으니, 개인용은 체크를 풀어 두세요.</small>
     <label for="sEx">제외할 사이트</label><textarea id="sEx" rows="2" placeholder="한 줄에 하나씩. 예: youtube.com"></textarea>
     <small>여기 적은 사이트는 기록하지 않아요.</small>
     <h3>보관</h3>
@@ -554,7 +554,7 @@ $('#openSet').onclick = async () => {
   box.replaceChildren();
   try {
     const { profiles } = await api('/api/profiles');
-    for (const pr of profiles) box.append(el('label', {}, el('input', { type: 'checkbox', 'data-id': pr.id, checked: !off.has(pr.id) }), el('b', { title: pr.name }, pr.name), el('span', {}, pr.id)));
+    for (const pr of profiles) box.append(el('label', {}, el('input', { type: 'checkbox', 'data-id': pr.id, checked: !off.has(pr.id) }), el('b', { title: pr.name }, pr.name), el('span', { title: pr.id }, pr.browser || '')));
     if (!profiles.length) box.append(el('span', {}, '찾은 브라우저가 없어요.'));
   } catch { box.append(el('span', {}, '목록을 불러오지 못했어요.')); }
   dlg.showModal();
