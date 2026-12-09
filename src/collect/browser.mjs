@@ -107,7 +107,7 @@ export function listProfiles() {
 // accounts: 읽을 계정(메일 주소), profileIds: 로그인하지 않은 프로필 가운데 읽을 것. 고르지 않은 것은 읽지 않는다.
 export async function collectBrowser({ start, end, accounts = [], profileIds = [], excludeDomains = [] }) {
   let DatabaseSync;
-  try { ({ DatabaseSync } = await import('node:sqlite')); } catch { return { available: false, reason: 'Node 22.5 이상이 필요해요.', searches: [], pages: [], profiles: [] }; }
+  try { ({ DatabaseSync } = await import('node:sqlite')); } catch { return { available: false, reason: 'Node 22.13 이상이 필요해요.', searches: [], pages: [], profiles: [] }; }
   const startMs = start.getTime();
   const endMs = end.getTime();
   const skipHost = (h) => excludeDomains.some((d) => h === d || h.endsWith(`.${d}`));

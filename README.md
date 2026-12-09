@@ -1,9 +1,11 @@
 # 하루치 (haruchi)
 
+[![check](https://github.com/Mode1221/haruchi/actions/workflows/check.yml/badge.svg)](https://github.com/Mode1221/haruchi/actions/workflows/check.yml)
+
 Haruchi (하루치): Korean for "a day's worth". A day's worth of your work, collected on your own computer.
 
 이 컴퓨터에서 한 일을 스스로 모아 날짜 칸에 쌓고, 하루치를 프로젝트별로 묶어 정리해 주는 도구예요.
-서버 없이 이 컴퓨터 안에서만 돌아요. Node 22.5 이상만 있으면 되고 따로 깔 것이 없어요.
+서버 없이 이 컴퓨터 안에서만 돌아요. Node 22.13 이상만 있으면 되고 따로 깔 것이 없어요.
 
 ![평일마다 그날 한 일이 쌓인 캘린더](docs/calendar.png)
 
@@ -24,7 +26,7 @@ AI 세션 기록이나 커밋으로 일간 보고를 만드는 도구는 이미 
 
 ## 설치
 
-Node 22.5 이상을 깔고([nodejs.org](https://nodejs.org)) 터미널에 한 줄을 넣어요. Windows, macOS, Linux 모두 같아요.
+Node 22.13 이상을 깔고([nodejs.org](https://nodejs.org)) 터미널에 한 줄을 넣어요. Windows, macOS, Linux 모두 같아요.
 
 ```
 npx -y github:Mode1221/haruchi install
@@ -141,13 +143,15 @@ mcp                              AI 세션이 붙는 연결
 - 웹과 앱에서 한 AI 대화 (브라우저 확장으로 붙일 예정), 클라우드 세션
 - 비밀번호로만 접속되는 서버의 기록
 - 메일, 메신저로 보내기
-- macOS, Linux 는 경로와 자동 실행 등록을 맞춰 두었지만 실제 기기에서 확인하지 못했어요.
+- macOS, Linux에서 실제 크롬 계정의 방문 기록 읽기와 재부팅 뒤 자동 실행은 아직 사람 손으로 확인하지 못했어요. 설치, 자동 실행 등록, 모으기, 삭제는 올릴 때마다 세 운영체제에서 자동으로 확인해요.
 
 ## 시험
 
 ```
 npm test
 ```
+
+올릴 때마다 GitHub Actions가 Windows, macOS, Linux에서 이 시험을 돌리고, 위의 한 줄 설치부터 `uninstall`까지를 실제로 해 봐요([check.yml](.github/workflows/check.yml)).
 
 README의 화면은 예시 기록으로 찍어요. 화면을 바꿨으면 `node fixtures/shots.mjs`로 다시 찍어요(Edge나 Chrome 필요, 실제 기록은 읽지 않아요).
 
