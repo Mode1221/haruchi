@@ -5,6 +5,9 @@
 !/README.md
 !/LICENSE
 !/package.json
+!/install.ps1
+!/install.sh
+!/.gitattributes
 !/bin/
 !/src/
 !/test/

@@ -1,7 +1,7 @@
 // 설치, 지우기, 뒤에서 띄우기, 새 버전 받기.
 // 설치하면 프로그램을 ~/.haruchi/app 에 두고, 컴퓨터를 켤 때 저절로 뜨게 하고, Claude Code에 연결을 등록한다.
 import { execFileSync, execSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, platform, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -108,6 +108,20 @@ export function autostartOff() {
   } catch { /* 등록된 적이 없으면 그대로 둔다 */ }
 }
 
+// ---- 짧은 명령 ----
+// 어느 Node 로 깔았든(컴퓨터의 것이든 하루치 전용이든) 같은 명령으로 부를 수 있게, 기록 폴더에 실행 파일 하나를 둔다.
+export const LAUNCHER = join(DATA_DIR, WIN ? 'haruchi.cmd' : 'haruchi');
+export function launcherOn(dir) {
+  const text = WIN ? `@echo off\r\n"${process.execPath}" --no-warnings "${scriptOf(dir)}" %*\r\n`
+    : `#!/bin/sh\nexec ${q(process.execPath)} --no-warnings ${q(scriptOf(dir))} "$@"\n`;
+  // 이 파일로 불린 채 update 가 도는 수가 있어서, 내용이 같으면 다시 쓰지 않는다(Windows 는 돌고 있는 .cmd 를 고치면 꼬인다).
+  let had = '';
+  try { had = readFileSync(LAUNCHER, 'utf8'); } catch { /* 처음 만든다 */ }
+  if (had !== text) writeFileSync(LAUNCHER, text, { mode: 0o755 });
+  if (!WIN) chmodSync(LAUNCHER, 0o755);
+  return LAUNCHER;
+}
+
 // ---- Claude Code에 연결 등록 ----
 const sh = (cmd, opt = {}) => execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: 40000, env: cleanEnv(), windowsHide: true, ...opt });
 export const hasClaude = () => { try { sh('claude --version'); return true; } catch { return false; } };
@@ -167,6 +181,8 @@ export async function install({ here = false, open = true } = {}) {
   }
   out.push(`프로그램: ${dir} (버전 ${versionOf(dir)})`);
   out.push(`기록: ${join(DATA_DIR, 'days')}`);
+  try { out.push(`명령: ${launcherOn(dir)} (뒤에 open, update, uninstall 을 붙여 써요)`); }
+  catch (e) { out.push(`명령: 만들지 못했어요 (${e.message}).`); }
 
   try { out.push(`저절로 뜨기: ${autostartOn(dir)}에 등록했어요.`); }
   catch (e) { out.push(`저절로 뜨기: 등록하지 못했어요 (${e.message}).`); }
@@ -198,6 +214,7 @@ export async function update() {
   await stop();
   copyApp(d.dir);
   d.cleanup();
+  try { launcherOn(APP_DIR); } catch { /* 없어도 캘린더는 뜬다 */ }
   const s = await start(APP_DIR);
   return [`버전 ${before} → ${versionOf(APP_DIR)}`, `캘린더: ${s.url}`];
 }

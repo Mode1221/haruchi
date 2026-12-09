@@ -38,3 +38,22 @@ jobs:
         run: npm test
       - name: 설치부터 지우기까지
         run: node fixtures/smoke.mjs
+
+  # Node 가 없는 컴퓨터용 설치 스크립트(install.ps1, install.sh). 깔려 있는 Node 를 쓰지 않고 전용 Node 를 받아 오는 길을 본다.
+  installer:
+    name: ${{ matrix.os }}, 설치 스크립트
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7   # 확인 스크립트를 돌리는 데만 쓴다
+        with:
+          node-version: 'lts/*'
+      - name: 설치 스크립트로 설치부터 지우기까지
+        run: node fixtures/smoke.mjs
+        env:
+          SMOKE_INSTALL: script

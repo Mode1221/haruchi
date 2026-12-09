@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>하루치: 하루 일을 스스로 모아 일일 보고로</title>
+<meta name="description" content="Claude Code 대화, 커밋, 브라우저 기록을 날짜별로 모아 캘린더에 쌓고 일일 보고로 정리해요. 내 컴퓨터 안에서만 돌아요.">
+<meta property="og:title" content="하루치 (haruchi)">
+<meta property="og:description" content="하루 일을 스스로 모아 일일 보고로 정리해요. 내 컴퓨터 안에서만 돌아요.">
+<meta property="og:image" content="https://mode1221.github.io/haruchi/calendar.png">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root { --bg:#f5f4f0; --card:#fff; --line:#e7e4dd; --text:#2b2a27; --muted:#77736b; --accent:#3d7a6c; --accent-soft:#e6f1ee; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.65 "Pretendard Variable","Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; word-break:keep-all; }
+  a { color:var(--accent); }
+  .wrap { max-width:980px; margin:0 auto; padding:0 24px; }
+  header { display:flex; align-items:baseline; gap:10px; padding:22px 0 0; }
+  header b { font-size:18px; }
+  header span { color:var(--muted); font-size:14px; }
+  header a { margin-left:auto; font-size:14px; text-decoration:none; }
+  h1 { font-size:38px; line-height:1.25; letter-spacing:-.02em; margin:56px 0 14px; }
+  .lead { font-size:18px; color:#55524c; margin:0 0 30px; max-width:620px; }
+  h2 { font-size:22px; letter-spacing:-.01em; margin:64px 0 14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px 24px; }
+  .card h3 { font-size:16px; margin:0 0 6px; }
+  .card p { margin:0; color:#55524c; font-size:15px; }
+  .install p { margin:0 0 12px; }
+  .box { position:relative; background:#faf9f6; border:1px solid var(--line); border-radius:12px; padding:14px 104px 14px 16px; }
+  .box pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.6 ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace; }
+  .box.say pre { font:15px/1.7 inherit; font-family:inherit; }
+  .copy { position:absolute; top:10px; right:10px; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:999px; padding:6px 16px; font:inherit; font-size:14px; cursor:pointer; }
+  .copy.sub { background:var(--card); color:var(--text); border-color:var(--line); }
+  .copy:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  details { margin-top:16px; }
+  summary { cursor:pointer; color:var(--muted); font-size:15px; }
+  details .box { margin-top:10px; }
+  details small { display:block; margin:14px 0 0; color:var(--muted); font-size:14px; }
+  figure { margin:0; }
+  figure img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:16px; }
+  figcaption { color:var(--muted); font-size:14px; margin:10px 2px 0; }
+  figure + figure { margin-top:28px; }
+  .three { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+  .list { margin:0; padding-left:20px; color:#55524c; }
+  .list li { margin:4px 0; }
+  footer { color:var(--muted); font-size:14px; padding:56px 0 40px; }
+  @media (max-width:760px) { h1 { font-size:28px; margin-top:36px; } .three { grid-template-columns:1fr; } .box { padding:14px 16px 54px; } .copy { top:auto; bottom:10px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><b>하루치</b><span>haruchi</span><a href="https://github.com/Mode1221/haruchi">GitHub에서 코드 보기</a></header>
+
+  <h1>하루 일을 스스로 모아<br>일일 보고로 정리해요</h1>
+  <p class="lead">Claude Code 대화, 커밋, 브라우저 기록을 날짜별로 모아 캘린더에 쌓아요. 서버 없이 내 컴퓨터 안에서만 돌아요.</p>
+
+  <section class="card install" aria-labelledby="how">
+    <h3 id="how">설치</h3>
+    <p>아래 글을 복사해서 Claude Code에 붙여 넣으세요. 설치가 끝나면 캘린더가 브라우저에 열려요.</p>
+    <div class="box say">
+      <pre id="say">하루치를 이 컴퓨터에 설치해 줘.
+Windows면 이 줄을 실행해: powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/Mode1221/haruchi/main/install.ps1 | iex"
+macOS나 Linux면 이 줄을 실행해: curl -fsSL https://raw.githubusercontent.com/Mode1221/haruchi/main/install.sh | sh
+끝나면 나온 캘린더 주소를 알려 줘.</pre>
+      <button class="copy" data-copy="say">복사</button>
+    </div>
+    <details>
+      <summary>터미널에서 직접 하기</summary>
+      <div class="box"><pre id="win">irm https://raw.githubusercontent.com/Mode1221/haruchi/main/install.ps1 | iex</pre><button class="copy sub" data-copy="win">복사</button></div>
+      <small>Windows: 시작 메뉴에서 PowerShell을 열고 붙여 넣어요.</small>
+      <div class="box"><pre id="nix">curl -fsSL https://raw.githubusercontent.com/Mode1221/haruchi/main/install.sh | sh</pre><button class="copy sub" data-copy="nix">복사</button></div>
+      <small>macOS, Linux: 터미널을 열고 붙여 넣어요.</small>
+      <small>Node 22.13 이상이 있으면 그것을 쓰고, 없으면 하루치 전용 Node를 홈 폴더의 .haruchi 안에 받아요. 관리자 권한은 필요 없어요.</small>
+    </details>
+  </section>
+
+  <h2>이렇게 보여요</h2>
+  <figure>
+    <img src="calendar.png" width="2400" height="1476" alt="평일마다 그날 한 일이 프로젝트별로 적힌 한 달 캘린더">
+    <figcaption>날마다 한 일이 캘린더 칸에 쌓여요.</figcaption>
+  </figure>
+  <figure>
+    <img src="day.png" width="2160" height="1696" alt="하루를 연 화면. 왼쪽에 일일 보고, 오른쪽에 그 프로젝트의 요청과 커밋">
+    <figcaption>날짜를 누르면 정리본과 그 근거가 된 요청, 커밋, 검색어, 방문 사이트가 보여요. 화면 속 내용은 지어낸 예시예요.</figcaption>
+  </figure>
+
+  <h2>기록은 어디로 가나요</h2>
+  <div class="three">
+    <div class="card"><h3>내 컴퓨터에만 있어요</h3><p>서버도 가입도 없어요. 정리할 때만 그날 기록을 간추린 글이 내가 고른 AI로 넘어가요.</p></div>
+    <div class="card"><h3>브라우저는 고른 계정만</h3><p>처음에는 아무 계정도 읽지 않아요. 로그인, 결제, 은행 화면은 고른 계정에서도 남기지 않아요.</p></div>
+    <div class="card"><h3>코드가 모두 공개돼 있어요</h3><p>무엇을 읽고 어디에 두는지 GitHub에서 확인할 수 있어요. MIT 라이선스예요.</p></div>
+  </div>
+
+  <h2>맞는 사람</h2>
+  <ul class="list">
+    <li>Claude Code로 일하는 사람 (데스크톱 앱의 Code 탭, 터미널 모두)</li>
+    <li>일일 보고를 쓰거나, 지난 작업을 날짜로 찾아봐야 하는 사람</li>
+    <li>Windows, macOS, Linux. 브라우저 기록은 크롬, 엣지, 브레이브를 읽어요.</li>
+  </ul>
+
+  <h2>지우려면</h2>
+  <ul class="list">
+    <li>Claude Code에 "하루치 설치를 되돌려 줘. 홈 폴더의 .haruchi 안에 있는 haruchi 명령에 uninstall 을 붙여 실행하면 돼."라고 하면 돼요.</li>
+    <li>모은 기록까지 없애려면 홈 폴더의 .haruchi 폴더를 지워요.</li>
+  </ul>
+
+  <footer>하루치(haruchi)는 "하루의 분량"이라는 뜻이에요. <a href="https://github.com/Mode1221/haruchi">github.com/Mode1221/haruchi</a></footer>
+</div>
+<script>
+  for (const b of document.querySelectorAll('.copy')) b.addEventListener('click', async () => {
+    const text = document.getElementById(b.dataset.copy).textContent;
+    try { await navigator.clipboard.writeText(text); }
+    catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+    const was = b.textContent; b.textContent = '복사했어요'; setTimeout(() => { b.textContent = was; }, 1600);
+  });
+</script>
+</body>
+</html>

@@ -3,7 +3,8 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, platform, release, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 if (!process.env.CI) { console.error('CI 에서만 돌려요. 이 스크립트는 홈 폴더에 실제로 설치해요.'); process.exit(1); }
 
@@ -15,7 +16,10 @@ const DATA = join(HOME, '.haruchi');
 const BIN = join(DATA, 'app', 'bin', 'haruchi.mjs');
 const BASE = 'http://127.0.0.1:4747';
 const REPO = process.env.GITHUB_REPOSITORY || 'Mode1221/haruchi';
-const where = `${OS} ${release()}, node ${process.version}`;
+const LAUNCH = join(DATA, WIN ? 'haruchi.cmd' : 'haruchi');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SCRIPT = process.env.SMOKE_INSTALL === 'script'; // install.ps1 / install.sh 로 깔아 본다
+const where = `${OS} ${release()}, ${SCRIPT ? '설치 스크립트' : 'node ' + process.version}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const passed = [];
@@ -30,7 +34,8 @@ function run(cmd, args = [], opt = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 240000, ...opt });
   return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim(), err: r.error?.message ?? '' };
 }
-const cli = (...args) => run(process.execPath, ['--no-warnings', BIN, ...args]);
+// 설치가 만들어 주는 짧은 명령으로 부른다(전용 Node 로 깐 경우에도 같은 명령이다).
+const cli = (...args) => (WIN ? run(`"${LAUNCH}"`, args, { shell: true }) : run(LAUNCH, args));
 const isUp = () => /떠 있어요/.test(cli('status').out);
 async function waitUp(want, ms = 15000) { for (let t = 0; t < ms; t += 500) { if (isUp() === want) return true; await sleep(500); } return isUp() === want; }
 
@@ -77,14 +82,29 @@ await step('모을 거리 만들기', async () => {
   return profileId;
 });
 
-// ---- 설치: README 에 적힌 한 줄 그대로 ----
-await step('한 줄 설치', async () => {
-  const r = run('npx', ['-y', `github:${REPO}`, 'install', '--no-open'], { shell: true });
+// ---- 설치: README 에 적힌 한 줄 그대로, 또는 Node 없는 컴퓨터용 설치 스크립트 ----
+await step(SCRIPT ? '설치 스크립트(전용 Node 받기)' : '한 줄 설치', async () => {
+  const env = { ...process.env, HARUCHI_OWN_NODE: '1' }; // 빌린 기기에 깔린 Node 를 쓰지 않고 받아 오는 길을 본다
+  const r = !SCRIPT ? run('npx', ['-y', `github:${REPO}`, 'install', '--no-open'], { shell: true })
+    : WIN ? run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(ROOT, 'install.ps1'), '--no-open'], { env })
+      : run('sh', [join(ROOT, 'install.sh'), '--no-open'], { env });
   console.log(r.out);
   must(r.code === 0, `끝난 값 ${r.code}: ${r.out.slice(-400) || r.err}`);
   must(existsSync(BIN), '프로그램이 ~/.haruchi/app 에 없어요.');
   must(/캘린더: http/.test(r.out), '캘린더 주소가 나오지 않았어요.');
   return (/버전 ([\d.]+)/.exec(r.out) ?? [])[1] ?? '';
+});
+
+await step('짧은 명령', async () => {
+  must(existsSync(LAUNCH), '명령 파일이 없어요.');
+  const own = join(DATA, 'node', WIN ? 'node.exe' : join('bin', 'node'));
+  if (SCRIPT) {
+    must(existsSync(own), '전용 Node 가 없어요.');
+    must(readFileSync(LAUNCH, 'utf8').includes(own), `명령 파일이 전용 Node 를 쓰지 않아요: ${readFileSync(LAUNCH, 'utf8')}`);
+    const v = run(own, ['-v']).out;
+    must(/^v\d+\./.test(v), `전용 Node 가 돌지 않아요: ${v}`);
+    return `전용 Node ${v}`;
+  }
 });
 
 await step('캘린더가 떠 있는지', async () => { must(await waitUp(true), cli('status').out); });

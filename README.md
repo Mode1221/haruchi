@@ -43,17 +43,20 @@ npx -y https://github.com/Mode1221/haruchi/tarball/main install
 Claude Code에 아래 글을 그대로 붙여 넣으면 대신 설치해 줘요.
 
 ```
-이 컴퓨터에 하루치(https://github.com/Mode1221/haruchi)를 설치해 줘.
-Node 22.13 이상이 없으면 먼저 깔고, README의 설치 줄을 실행한 다음 캘린더 주소를 알려 줘.
+하루치를 이 컴퓨터에 설치해 줘.
+Windows면 이 줄을 실행해: powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/Mode1221/haruchi/main/install.ps1 | iex"
+macOS나 Linux면 이 줄을 실행해: curl -fsSL https://raw.githubusercontent.com/Mode1221/haruchi/main/install.sh | sh
+끝나면 나온 캘린더 주소를 알려 줘.
 ```
 
-직접 하려면 세 단계예요.
+직접 하려면 터미널을 열고 한 줄을 넣어요. Windows는 시작 메뉴에서 PowerShell을, macOS는 터미널을 찾아 열면 돼요.
 
-1. [nodejs.org](https://nodejs.org)에서 LTS 설치 파일을 받아 실행해요. 묻는 것은 모두 기본값으로 두면 돼요.
-2. 터미널을 새로 열어요. Windows는 시작 메뉴에서 "PowerShell"을, macOS는 "터미널"을 찾아 열면 돼요.
-3. 위의 설치 한 줄을 붙여 넣고 Enter를 눌러요.
+```
+irm https://raw.githubusercontent.com/Mode1221/haruchi/main/install.ps1 | iex          Windows
+curl -fsSL https://raw.githubusercontent.com/Mode1221/haruchi/main/install.sh | sh     macOS, Linux
+```
 
-`node -v`를 넣었을 때 v22.13보다 낮은 숫자가 나오면 1번부터 다시 해요.
+이 방법은 Node 22.13 이상이 있으면 그것을 쓰고, 없으면 nodejs.org에서 받아 홈 폴더의 `.haruchi/node` 에 둬요. 관리자 권한이 필요 없고 그 폴더 밖은 건드리지 않아요.
 
 설치가 하는 일은 네 가지예요.
 
@@ -64,10 +67,12 @@ Node 22.13 이상이 없으면 먼저 깔고, README의 설치 줄을 실행한 
 
 같은 줄을 다시 넣으면 새 버전으로 바뀌어요. 되돌리려면 `uninstall` 을 써요(모은 기록은 남아요).
 
+설치하면 홈 폴더의 `.haruchi` 안에 `haruchi` 명령이 생겨요.
+
 ```
-node ~/.haruchi/app/bin/haruchi.mjs open        캘린더를 브라우저로 열기
-node ~/.haruchi/app/bin/haruchi.mjs update      새 버전 받기
-node ~/.haruchi/app/bin/haruchi.mjs uninstall   설치 되돌리기
+~/.haruchi/haruchi open        캘린더를 브라우저로 열기
+~/.haruchi/haruchi update      새 버전 받기
+~/.haruchi/haruchi uninstall   설치 되돌리기
 ```
 
 ## 정리는 누가 하나
@@ -140,7 +145,7 @@ Claude Code는 대화 기록을 자기가 돌아가는 컴퓨터에 남겨요. S
 
 ## 명령
 
-설치한 뒤에는 `node ~/.haruchi/app/bin/haruchi.mjs <명령>` 으로 써요. 받은 폴더에서 바로 쓸 때는 `node bin/haruchi.mjs <명령>`.
+설치한 뒤에는 `~/.haruchi/haruchi <명령>` 으로 써요. 받은 폴더에서 바로 쓸 때는 `node bin/haruchi.mjs <명령>`.
 
 ```
 install | uninstall | update     설치, 되돌리기, 새 버전 받기
