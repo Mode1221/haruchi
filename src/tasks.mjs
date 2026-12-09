@@ -66,7 +66,7 @@ export function turnsOf(sessions) {
 
 // 세션이 고친 파일이 이 커밋에 들어 있는가. 커밋의 파일은 저장소 안 경로라서 끝이 같은지를 본다.
 const fits = (T, nf, c) => sameHost(T.s.host, c.host) && (nf.startsWith(c.nrepo + '/') || T.s.project === c.project) && c.npaths.some((p) => nf.endsWith(p));
-const prep = (c) => ({ ...c, hash: String(c.hash ?? ''), npaths: (c.paths ?? []).map((p) => '/' + norm(p)), nrepo: norm(c.repoPath) });
+export const prep = (c) => ({ ...c, hash: String(c.hash ?? ''), npaths: (c.paths ?? []).map((p) => '/' + norm(p)), nrepo: norm(c.repoPath) });
 
 // 커밋 하나를 만든 지시를 찾는다. 확실한 것부터: 결과에 찍힌 번호, 명령을 돌린 때, 고친 파일, 시간.
 // hints 를 끄면 번호와 명령 시각을 못 본 것으로 치고 파일과 시간만으로 찾는다(정확도를 잴 때 쓴다).

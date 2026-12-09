@@ -220,10 +220,10 @@ test('서버에서 받은 줄을 세션과 커밋으로 읽는다', async () => 
     '@@haruchi-dir /srv/app/web\t/srv/app\t/srv/app/.git',
     '@@haruchi-dir /srv/wt/fix\t/srv/wt/fix\t/srv/main/.git',
     '@@haruchi-repo /srv/app',
-    `${'a'.repeat(40)}\tHEAD@{${t}}\tcommit: 검색 추가\t검색 추가`,
-    `${'a'.repeat(40)}\trefs/heads/main@{${t}}\tcommit: 검색 추가\t검색 추가`,
-    `${'b'.repeat(40)}\tHEAD@{${t}}\tpull: Fast-forward\t남이 올린 커밋`,
-    `${'c'.repeat(40)}\tHEAD@{${t - 5 * 86400}}\tcommit: 지난주\t지난주`,
+    `${'a'.repeat(40)}\tHEAD@{${t}}\tcommit: 검색 추가\tkim\t검색 추가`,
+    `${'a'.repeat(40)}\trefs/heads/main@{${t}}\tcommit: 검색 추가\tkim\t검색 추가`,
+    `${'b'.repeat(40)}\tHEAD@{${t}}\tpull: Fast-forward\tlee\t남이 올린 커밋`,
+    `${'c'.repeat(40)}\tHEAD@{${t - 5 * 86400}}\tcommit: 지난주\tkim\t지난주`,
     '@@haruchi-stat',
     `\x01${'a'.repeat(40)}`,
     '',
@@ -235,6 +235,7 @@ test('서버에서 받은 줄을 세션과 커밋으로 읽는다', async () => 
   assert.deepEqual([dirs.get('/srv/app/web'), dirs.get('/srv/wt/fix')], ['app', 'main']);
   assert.equal(commits.length, 1);
   assert.deepEqual([commits[0].project, commits[0].host, commits[0].hash, commits[0].files, commits[0].added, commits[0].removed], ['app', 'my-server', 'aaaaaaaa', 2, 10, 3]);
+  assert.deepEqual([commits[0].author, commits[0].subject], ['kim', '검색 추가']);
   assert.match(why('root@1.2.3.4: Permission denied (publickey,password).'), /키로 접속되지/);
   assert.match(why('Host key verification failed.'), /처음 접속하는 서버/);
 });

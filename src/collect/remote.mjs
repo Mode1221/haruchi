@@ -77,7 +77,7 @@ while IFS= read -r d; do
   printf '@@haruchi-dir %s\\t%s\\t%s\\n' "$d" "$top" "$common"
   case "$seen" in *"|$common|"*) continue;; esac
   seen="$seen$common|"
-  lines=$(git -C "$top" log -g --all --date=unix --format='%H%x09%gd%x09%gs%x09%s' 2>/dev/null </dev/null | awk -F'\\t' -v a="$a" -v b="$b" '$3 ~ /^commit/ { split($2, p, /[{}]/); t = p[2] + 0; if (t >= a && t < b && !s[$1]++) print }')
+  lines=$(git -C "$top" log -g --all --date=unix --format='%H%x09%gd%x09%gs%x09%an%x09%s' 2>/dev/null </dev/null | awk -F'\\t' -v a="$a" -v b="$b" '$3 ~ /^commit/ { split($2, p, /[{}]/); t = p[2] + 0; if (t >= a && t < b && !s[$1]++) print }')
   [ -n "$lines" ] || continue
   printf '@@haruchi-repo %s\\n' "$top"
   printf '%s\\n' "$lines"
@@ -111,7 +111,7 @@ export function readCommits(text, host, { start, end }) {
       for (const c of mine) {
         const s = stats.get(c.hash) ?? '';
         commits.push({
-          repo: posix.basename(top), repoPath: top, project: tops.get(top) || posix.basename(top), host, hash: c.hash.slice(0, 8), t: c.t, subject: c.subject,
+          repo: posix.basename(top), repoPath: top, project: tops.get(top) || posix.basename(top), host, hash: c.hash.slice(0, 8), t: c.t, subject: c.subject, author: c.author,
           ...statOf(s),
         });
       }
@@ -127,12 +127,13 @@ export function readCommits(text, host, { start, end }) {
     else if (line === '@@haruchi-end') flush();
     else if (stat !== null) stat += line + '\n';
     else if (top) {
-      const [hash, gd, gs, subject] = line.split('\t');
+      const [hash, gd, gs, author, ...rest] = line.split('\t');
+      const subject = rest.join('\t');
       if (!hash || !gs || !/^commit( \((amend|initial|merge)\))?:/.test(gs)) continue;
       const t = Number((/@\{(\d+)\}/.exec(gd ?? '') ?? [])[1]) * 1000;
       if (!(t >= startMs && t < endMs) || seen.has(hash)) continue;
       seen.add(hash);
-      mine.push({ hash, t, subject: subject ?? '' });
+      mine.push({ hash, t, subject: subject ?? '', author: author ?? '' });
     }
   }
   flush();

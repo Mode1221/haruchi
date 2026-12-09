@@ -29,6 +29,9 @@ export const DEFAULTS = {
   },
   git: { extraRepos: [] },     // AI 세션에 안 잡힌 저장소 경로
   remotes: [],                 // SSH 로 접속해 Claude Code 를 쓰는 서버. ~/.ssh/config 의 이름이나 user@host.
+  remoteMarks: [],             // 여럿이 같은 서버 계정을 쓸 때 내 커밋을 가리는 표시(제목 끝의 "- JSH" 또는 커밋한 사람 이름)
+  remoteMine: [],              // 손으로 "내 것"이라고 한 서버 세션
+  remoteNotMine: [],           // 손으로 "내 것 아님"이라고 한 서버 세션
   guided: false,               // 처음 안내를 끝냈는지
   port: 4747,
 };
@@ -62,7 +65,7 @@ export function loadConfig() {
   };
 }
 
-const EDITABLE = ['worker', 'dayStartsAt', 'summarizeAt', 'summarizer', 'detail', 'extra', 'keepDays', 'sources', 'browser', 'git', 'remotes', 'guided'];
+const EDITABLE = ['worker', 'dayStartsAt', 'summarizeAt', 'summarizer', 'detail', 'extra', 'keepDays', 'sources', 'browser', 'git', 'remotes', 'remoteMarks', 'guided'];
 // ssh 에 그대로 넘기는 이름이라 모양을 좁게 잡는다. "-" 로 시작하면 ssh 가 옵션으로 읽는다.
 export const HOST_OK = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,99}$/;
 const strings = (a, max) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.length <= max).slice(0, 200) : []);
@@ -86,6 +89,10 @@ export function saveConfig(patch) {
   next.browser = { accounts: strings(next.browser?.accounts, 120).map((a) => a.trim().toLowerCase()).filter(Boolean), profiles: strings(next.browser?.profiles, 80), excludeDomains: strings(next.browser?.excludeDomains, 120) };
   next.git = { extraRepos: strings(next.git?.extraRepos, 400) };
   next.remotes = [...new Set(strings(next.remotes, 100).map((h) => h.trim()).filter((h) => HOST_OK.test(h)))].slice(0, 20);
+  next.remoteMarks = [...new Set(strings(next.remoteMarks, 40).map((m) => m.trim()).filter(Boolean))].slice(0, 10);
+  const ids = (a) => [...new Set((Array.isArray(a) ? a : []).filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(x)))].slice(-2000);
+  next.remoteMine = ids(patch?.claim?.mine === true ? [...(cur.remoteMine ?? []), patch.claim.id] : cur.remoteMine).filter((x) => !(patch?.claim?.mine === false && x === patch.claim.id));
+  next.remoteNotMine = ids(patch?.claim?.mine === false ? [...(cur.remoteNotMine ?? []), patch.claim.id] : cur.remoteNotMine).filter((x) => !(patch?.claim?.mine === true && x === patch.claim.id));
   writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2), { mode: 0o600 });
   lock(CONFIG_FILE, 0o600);
   return next;
