@@ -38,8 +38,8 @@ export function checksOf({ turns = [], commits = [], files = [] }) {
     const p = T.p;
     const at = { sid: T.s.id, i: T.i };
     for (const q of p.q ?? []) {
-      // 다른 에이전트에게 맡긴 지시는 그 에이전트가 돌린 명령이 이 기록에 없어서 맞춰 볼 수 없다.
-      if (p.g && !q[3]) { unknown++; continue; }
+      // 그 세션이 앞서 다른 에이전트에게 일을 맡겼으면, 그 에이전트가 돌린 명령은 이 기록에 없어서 맞춰 볼 수 없다.
+      if ((p.g || q[6]) && !q[3]) { unknown++; continue; }
       claims++;
       const bad = judge(q);
       if (!bad) { backed++; continue; }

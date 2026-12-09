@@ -107,8 +107,8 @@ test('대화 기록에서 돌린 명령과 결과, 끝났다고 한 말을 남�
   const [p, q] = one.prompts;
   assert.deepEqual(p.x, [['t', 1, at(10, 2, 9)], ['s', 1, at(10, 3), 1]]);
   assert.deepEqual(p.q.map((c) => c[0]), ['t', 'p']);
-  assert.deepEqual(p.q[0].slice(3), [at(10, 2, 9), 1, at(10, 3)]); // 시험을 돌린 뒤에 또 고쳤다
-  assert.deepEqual(p.q[1].slice(3), [0, 0, at(10, 3)]);            // 푸시 명령은 돌린 적이 없다
+  assert.deepEqual(p.q[0].slice(3), [at(10, 2, 9), 1, at(10, 3), 0]); // 시험을 돌린 뒤에 또 고쳤다
+  assert.deepEqual(p.q[1].slice(3), [0, 0, at(10, 3), 0]);            // 푸시 명령은 돌린 적이 없다
   assert.deepEqual(q.x, [['x', 1, at(10, 11, 2), 'git checkout -- src/a.js'], ['p', 0, at(10, 12, 4)]]);
   assert.equal(one.z, undefined);
 

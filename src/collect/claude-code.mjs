@@ -13,7 +13,7 @@ const ROOT = process.env.CLAUDE_CONFIG_DIR
   ? join(process.env.CLAUDE_CONFIG_DIR, 'projects')
   : join(homedir(), '.claude', 'projects');
 
-const CACHE_VERSION = 5;
+const CACHE_VERSION = 6;
 // git commit 을 돌린 명령의 결과에 찍힌 16진수 낱말("[main 1a2b3c4] 제목", "6909efe..78f1793", rev-parse 가 찍은 번호).
 // 그날 커밋 번호와 앞자리가 맞는 것만 나중에 쓰므로, 여기서는 후보를 모아 두기만 한다.
 const HEX = /\b[0-9a-f]{7,40}\b/g;
@@ -151,8 +151,8 @@ export function feed(s, buf, startMs, endMs, needles) {
     if (b?.type === 'text' && b.text?.trim() && s.cur >= 0) {
       const p = s.prompts[s.cur];
       p.answer = redact(clip(b.text.trim(), 700));
-      // 끝난 일로 말한 것을, 그때까지 이 세션이 돌린 명령과 함께 적어 둔다: [종류, 말한 때, 그 말, 그 명령을 마지막으로 돌린 때, 그 결과, 마지막으로 코드를 고친 때]
-      for (const c of claimsOf(b.text)) { const ev = s.z?.[c.k]; if ((p.q ??= []).length < 12) p.q.push([c.k, t, c.s, ev?.[0] ?? 0, ev?.[1] ?? 0, s.z?.e ?? 0]); }
+      // 끝난 일로 말한 것을, 그때까지 이 세션이 돌린 명령과 함께 적어 둔다: [종류, 말한 때, 그 말, 그 명령을 마지막으로 돌린 때, 그 결과, 마지막으로 코드를 고친 때, 마지막으로 다른 에이전트에게 맡긴 때]
+      for (const c of claimsOf(b.text)) { const ev = s.z?.[c.k]; if ((p.q ??= []).length < 12) p.q.push([c.k, t, c.s, ev?.[0] ?? 0, ev?.[1] ?? 0, s.z?.e ?? 0, s.z?.g ?? 0]); }
     }
     else if (b?.type === 'tool_use') {
       s.tools++;
@@ -175,7 +175,7 @@ export function feed(s, buf, startMs, endMs, needles) {
         if (b.id && acts.length) (s.pend ??= []).push({ id: b.id, t, acts });
       }
       // 일을 다른 에이전트에게 맡긴 지시. 그 에이전트가 돌린 명령은 이 기록에 없어서, 말과 기록을 맞춰 볼 수 없다.
-      if ((b.name === 'Agent' || b.name === 'Task' || b.name === 'Workflow') && s.cur >= 0) s.prompts[s.cur].g = 1;
+      if (b.name === 'Agent' || b.name === 'Task' || b.name === 'Workflow') { (s.z ??= {}).g = t; if (s.cur >= 0) s.prompts[s.cur].g = 1; }
     }
   }
 }
