@@ -7,6 +7,8 @@ Haruchi (하루치): Korean for "a day's worth". A day's worth of your work, col
 이 컴퓨터에서 한 일을 스스로 모아 날짜 칸에 쌓고, 하루치를 프로젝트별로 묶어 정리해 주는 도구예요.
 서버 없이 이 컴퓨터 안에서만 돌아요. Node 22.13 이상만 있으면 되고 따로 깔 것이 없어요.
 
+터미널이 낯설다면 소개 페이지에서 글을 복사해 Claude Code에 붙여 넣으면 설치돼요: **https://mode1221.github.io/haruchi/**
+
 ![평일마다 그날 한 일이 쌓인 캘린더](docs/calendar.png)
 
 날짜 칸을 누르면 그날 정리본이 뜨고, 그 근거가 된 AI 세션 요청, 커밋, 검색어, 방문 사이트를 프로젝트별로 펼쳐 볼 수 있어요.
