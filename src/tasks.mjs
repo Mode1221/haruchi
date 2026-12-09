@@ -121,7 +121,6 @@ export function buildTasks(rec, { where } = {}) {
   });
 
   // 2) 지시마다 어느 작업인지 정한다.
-  const claimed = new Set();
   for (const l of lists) for (const T of l) {
     if (T.commits.length) { T.key = 'c' + find(T.commits[0].i); continue; }
     if (!T.nfiles.length) continue;
@@ -131,7 +130,7 @@ export function buildTasks(rec, { where } = {}) {
       const n = T.nfiles.filter((f) => fits(T, f, c)).length;
       if (n && (!best || n > best.n)) best = { c, n };
     }
-    if (best) { T.key = 'c' + find(best.c.i); claimed.add(best.c.i); }
+    if (best) T.key = 'c' + find(best.c.i);
     else T.key = 'U';
   }
   // 커밋에 들어가지 않은 고침: 같은 세션에서 같은 저장소를 30분 안에 이어 고쳤으면 한 작업이다.
@@ -227,7 +226,7 @@ export function buildTasks(rec, { where } = {}) {
   const hostsOf = tasks.map(() => new Map());
   const taskAt = (t) => { let best = -1; let from = -Infinity; for (const [a, b, k] of slots) if (t >= a && t <= b && a > from) { best = k; from = a; } return best; };
   const loose = [];
-  const visits = [...(src.browser?.searches ?? []).map((v) => ({ ...v, q: v.q })), ...(src.browser?.pages ?? [])].sort((a, b) => a.t - b.t);
+  const visits = [...(src.browser?.searches ?? []), ...(src.browser?.pages ?? [])].sort((a, b) => a.t - b.t);
   for (const v of visits) {
     const k = taskAt(v.t);
     if (k < 0) { loose.push(v); continue; }
