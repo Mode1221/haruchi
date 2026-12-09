@@ -2,6 +2,7 @@
 // 날짜 파일을 찾기 좋은 줄로 펴서 기억해 두고, 파일이 바뀐 날만 다시 편다.
 import { listDays, readDay, stampOf } from './store.mjs';
 import { tagProjects } from './project.mjs';
+import { stripRefs } from './tasks.mjs';
 
 const cache = new Map(); // 날짜 → { stamp, lines }
 // 보여 주는 순서: 내가 쓴 것(정리, 시킨 말, 커밋, 검색어)을 먼저, 길게 딸려 온 것(받은 답)을 나중에.
@@ -12,7 +13,7 @@ export function linesOf(rec) {
   tagProjects(rec);
   const out = [];
   const add = (kind, text, t = 0, p = '') => { const s = String(text ?? '').trim(); if (s) out.push({ kind, t, p, text: s, low: s.toLowerCase() }); };
-  for (const l of (rec?.summary?.text ?? '').split('\n').slice(1)) add('summary', l.replace(/^\s*(\d+\.|-)\s*/, ''));
+  for (const l of stripRefs(rec?.summary?.text ?? '').split('\n').slice(1)) add('summary', l.replace(/^\s*(\d+\.|-)\s*/, ''));
   const src = rec?.sources ?? {};
   for (const s of src.claudeCode?.sessions ?? []) {
     add('session', s.title, s.first, s.project);

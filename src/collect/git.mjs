@@ -32,15 +32,41 @@ export function repoOf(dir) {
   return null;
 }
 
+// git show --shortstat --numstat 한 덩이에서 바뀐 양과 파일 이름을 읽는다. 파일 이름은 작업을 묶을 때 세션이 고친 파일과 맞춰 본다.
+export function statOf(s = '') {
+  const n = (re) => Number((re.exec(s) ?? [])[1] ?? 0);
+  const paths = [];
+  for (const m of s.matchAll(/^(?:\d+|-)\t(?:\d+|-)\t(.+)$/gm)) if (paths.length < 60) paths.push(m[1].trim());
+  return { files: n(/(\d+) files? changed/), added: n(/(\d+) insertions?/), removed: n(/(\d+) deletions?/), paths };
+}
+
+// 지금 커밋되지 않은 파일(고친 것, 새로 만든 것). git 이 무시하는 파일은 빠진다. 폴더째 새것이면 "폴더/"로 온다.
+export async function dirtyOf(top) {
+  const out = await git(top, ['status', '--porcelain', '-z']);
+  const files = [];
+  const dirs = [];
+  const parts = out.split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const e = parts[i];
+    if (e.length < 4) continue;
+    if (e[0] === 'R' || e[0] === 'C') i++; // 이름을 바꾼 줄은 옛 이름이 뒤따른다
+    const full = (top + '/' + e.slice(3)).replace(/\\/g, '/').toLowerCase();
+    (full.endsWith('/') ? dirs : files).push(full);
+  }
+  return { files, dirs };
+}
+
 export async function collectGit({ start, end, dirs = [] }) {
   const startMs = start.getTime();
   const endMs = end.getTime();
   const repos = new Map(); // 같은 저장소의 worktree 는 한 번만 본다
   const looked = new Set();
+  const tops = new Map(); // worktree 마다 커밋 전인 파일이 달라서 폴더는 따로 센다
   for (const d of dirs) {
     if (!d || looked.has(d)) continue;
     looked.add(d);
     const r = repoOf(d);
+    if (r) tops.set(r.top.toLowerCase(), r.top);
     if (r && !repos.has(r.common.toLowerCase())) repos.set(r.common.toLowerCase(), r);
   }
   const commits = [];
@@ -60,20 +86,23 @@ export async function collectGit({ start, end, dirs = [] }) {
     if (!mine.length) continue;
     // 바뀐 양은 커밋마다 따로 묻지 않고 한 번에 받는다.
     const stats = new Map();
-    const raw = await git(r.top, ['show', '--shortstat', '--format=%x01%H', ...mine.map((c) => c.hash)]);
+    const raw = await git(r.top, ['-c', 'core.quotepath=false', 'show', '--shortstat', '--numstat', '--no-renames', '--format=%x01%H', ...mine.map((c) => c.hash)]);
     for (const block of raw.split('\x01').slice(1)) {
       const nl = block.indexOf('\n');
       stats.set(block.slice(0, nl < 0 ? undefined : nl).trim(), nl < 0 ? '' : block.slice(nl));
     }
-    const n = (re, s) => Number((re.exec(s) ?? [])[1] ?? 0);
     for (const c of mine) {
-      const s = stats.get(c.hash) ?? '';
-      commits.push({
-        repo: r.top.split(/[\\/]/).pop(), repoPath: r.top, hash: c.hash.slice(0, 8), t: c.t, subject: c.subject,
-        files: n(/(\d+) files? changed/, s), added: n(/(\d+) insertions?/, s), removed: n(/(\d+) deletions?/, s),
-      });
+      commits.push({ repo: r.top.split(/[\\/]/).pop(), repoPath: r.top, hash: c.hash.slice(0, 8), t: c.t, subject: c.subject, ...statOf(stats.get(c.hash)) });
     }
   }
   commits.sort((a, b) => a.t - b.t);
-  return { available: true, repos: repos.size, commits };
+  // 고쳤는데 아직 커밋하지 않은 파일. "하다 만 일"을 가릴 때 쓴다.
+  const dirty = { at: Date.now(), files: [], dirs: [] };
+  for (const top of tops.values()) {
+    const d = await dirtyOf(top);
+    if (dirty.files.length < 3000) dirty.files.push(...d.files.slice(0, 1000));
+    dirty.dirs.push(...d.dirs.slice(0, 200));
+  }
+  // tops: 이날 손댄 저장소(와 worktree)의 맨 위 폴더. 파일이 저장소 안의 것인지를 나중에 폴더를 뒤지지 않고 알 수 있다.
+  return { available: true, repos: repos.size, commits, dirty, tops: [...tops.values()].map((t) => t.replace(/\\/g, '/').toLowerCase()) };
 }

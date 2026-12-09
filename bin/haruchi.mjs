@@ -7,6 +7,8 @@
 //   start | stop | status   캘린더를 뒤에서 띄우기 / 끄기 / 떠 있는지 보기
 //   serve                   캘린더를 이 창에서 띄우기 (http://127.0.0.1:4747)
 //   collect [날짜]          그날 기록을 모아 저장
+//   tasks [날짜]            그날 기록을 작업 단위로 묶어 출력
+//   accuracy                커밋을 세션에 잇는 계산의 정확도를 모아 둔 날 전체로 재기
 //   material [날짜]         AI에게 넘길 추린 기록을 출력
 //   summarize [날짜]        설정한 AI로 정리해서 저장하고 출력
 //   save [날짜] <파일|->    밖에서 만든 정리본을 캘린더에 저장
@@ -65,6 +67,37 @@ try {
       const c = countsOf(rec);
       say(`${day}: 세션 ${c.sessions}개(지시 ${c.prompts}번), 커밋 ${c.commits}건, 검색 ${c.searches}번, 방문 ${c.pages}번`);
       for (const h of rec.sources?.remote?.hosts ?? []) say(h.ok ? `  서버 ${h.host}: 세션 ${h.sessions}개, 커밋 ${h.commits}건` : `  서버 ${h.host}: ${h.error}`);
+      break;
+    }
+    case 'tasks': {
+      // 그날 기록을 작업 단위로 묶어 보여 준다(AI 없이 계산만).
+      const { collectDay } = await import('../src/collect/index.mjs');
+      const { tasksOf, span } = await import('../src/tasks.mjs');
+      const { hhmm } = await import('../src/day.mjs');
+      const STATUS = { done: '커밋됨', open: '커밋 전', edit: '고침', talk: '대화', web: '웹' };
+      const day = dayArg();
+      const w = tasksOf(await collectDay(day, cfg));
+      say(`${day}: 작업 ${w.tasks.length}개, 일한 시간 ${span(w.minutes)}${w.open ? `, 커밋 전 ${w.open}개` : ''}`);
+      for (const p of w.projects) say(`  ${p.name}: ${span(p.minutes)}, 작업 ${p.tasks}개, 커밋 ${p.commits}건`);
+      for (const t of w.tasks) say(`${hhmm(t.start)}~${hhmm(t.end)} ${String(t.minutes).padStart(4)}분  ${STATUS[t.status]}  [${t.project}] ${t.title}`);
+      break;
+    }
+    case 'accuracy': {
+      // 모아 둔 모든 날에서, 커밋을 세션에 잇는 계산이 얼마나 맞는지 잰다.
+      const { listDays, readDay } = await import('../src/store.mjs');
+      const { measure } = await import('../src/tasks.mjs');
+      const sum = { days: 0, commits: 0, known: 0, session: 0, turn: 0, missed: 0 };
+      for (const d of listDays()) {
+        const rec = readDay(d);
+        if (!rec?.sources || rec.trimmed) continue;
+        const m = measure(rec);
+        if (!m.commits) continue;
+        sum.days++;
+        for (const k of Object.keys(m)) sum[k] += m[k];
+      }
+      const pct = (n) => (sum.known ? `${Math.round((n / sum.known) * 1000) / 10}%` : '-');
+      say(`커밋이 있는 날 ${sum.days}일, 커밋 ${sum.commits}건. 세션 결과에 번호가 찍혀 만든 지시가 확실한 커밋은 ${sum.known}건이에요.`);
+      say(`번호를 가리고 고친 파일과 시간만으로 다시 찾았을 때: 같은 세션 ${sum.session}건(${pct(sum.session)}), 같은 지시 ${sum.turn}건(${pct(sum.turn)}), 못 찾음 ${sum.missed}건.`);
       break;
     }
     case 'material': {

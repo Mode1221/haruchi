@@ -128,6 +128,7 @@ function dayRecord(day, chunks, { summarized, worker }) {
   const commits = [];
   const pages = [];
   const searches = [];
+  const dirty = []; // 고쳐 놓고 커밋하지 않은 파일
   const span = 9 * 60 / chunks.length; // 09:30 부터 18:30 까지를 일 수만큼 나눈다
   chunks.forEach((c, i) => {
     const p = PROJECTS[c.key];
@@ -135,15 +136,31 @@ function dayRecord(day, chunks, { summarized, worker }) {
     const tm = (frac) => { const t = from + Math.round(span * frac) + int(-3, 3); return at(Math.floor(t / 60), t % 60); };
     const prompts = [];
     const follow = FOLLOW.map((text) => [r(), text]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); // 한 세션 안에서는 같은 말을 되풀이하지 않는다
+    const rel = p.files.slice(0, int(2, p.files.length));
+    const files = rel.map((f) => `C:\\work\\${c.key}\\${f.replaceAll('/', '\\')}`);
+    c.refs = [];
     c.lines.forEach((line, k) => {
       const base = k / c.lines.length;
-      prompts.push({ t: tm(base + 0.02), text: `${line}해 줘`, answer: `${line} 작업을 마쳤어요. 파일 ${int(2, 6)}개를 바꿨고 기존 시험은 모두 통과해요.` });
+      // 지시 하나: 고친 파일(f), 일한 구간(w), 그 일로 만든 커밋 번호(h)가 딸린다. 진짜 기록과 같은 모양이라 작업 단위로 묶인다.
+      const t = tm(base + 0.02);
+      const e = t + int(4, 11) * 60e3;
+      const f = [...new Set([k % rel.length, (k + 1) % rel.length])].slice(0, int(1, 2));
+      const ask = { t, e, w: [[t, e]], f, text: `${line}해 줘`, answer: `${line} 작업을 마쳤어요. 파일 ${f.length}개를 바꿨고 기존 시험은 모두 통과해요.` };
+      prompts.push(ask);
       const extra = int(0, 2);
-      for (let j = 0; j < extra; j++) prompts.push({ t: tm(base + (j + 1) * 0.8 / c.lines.length / (extra + 1)), text: follow.pop(), answer: '확인했어요. 문제없이 끝났어요.' });
-      commits.push({ repo: c.key, repoPath: `C:\\work\\${c.key}`, project: c.key, hash: Array.from({ length: 8 }, () => '0123456789abcdef'[int(0, 15)]).join(''), t: tm(base + 0.85 / c.lines.length), subject: line, files: int(2, 9), added: int(18, 190), removed: int(3, 60) });
+      for (let j = 0; j < extra; j++) { const ft = tm(base + (j + 1) * 0.8 / c.lines.length / (extra + 1)); prompts.push({ t: ft, e: ft + int(40, 150) * 1000, text: follow.pop(), answer: '확인했어요. 문제없이 끝났어요.' }); }
+      if (c.open && k === c.lines.length - 1) {
+        // 이틀에 걸친 일의 첫날 마지막 줄은 고치기만 하고 커밋하지 않았다.
+        for (const x of f) dirty.push(files[x].replaceAll('\\', '/').toLowerCase());
+        c.refs.push('u' + Math.floor(t / 1000).toString(36));
+        return;
+      }
+      const hash = Array.from({ length: 8 }, () => '0123456789abcdef'[int(0, 15)]).join('');
+      ask.h = [hash];
+      c.refs.push(hash.slice(0, 7));
+      commits.push({ repo: c.key, repoPath: `C:\\work\\${c.key}`, project: c.key, hash, t: tm(base + 0.85 / c.lines.length), subject: line, files: f.length, added: int(18, 190), removed: int(3, 60), paths: f.map((x) => rel[x]) });
     });
     prompts.sort((a, b) => a.t - b.t);
-    const files = p.files.slice(0, int(2, p.files.length)).map((f) => `C:\\work\\${c.key}\\${f.replaceAll('/', '\\')}`);
     sessions.push({ id: `sample-${day}-${i}`, title: c.title, cwd: `C:\\work\\${c.key}`, branch: 'main', entry: i % 2 ? 'cli' : 'claude-desktop', first: prompts[0].t, last: prompts.at(-1).t + int(60, 400) * 1000, prompts, files, commits: c.lines.length, tools: prompts.length * int(4, 9), models: ['claude-opus-5-5'], project: c.key });
     for (let j = int(6, 12); j > 0; j--) { const [host, title] = pick(p.web); pages.push({ t: tm(r()), host, url: `https://${host}/`, title, profile: 'Chrome/Default' }); }
     for (const q of p.asks.slice(0, int(1, 3))) searches.push({ t: tm(r()), q, engine: 'Google' });
@@ -152,10 +169,10 @@ function dayRecord(day, chunks, { summarized, worker }) {
   const byT = (a, b) => a.t - b.t;
   const start = new Date(y, m - 1, d, 5).getTime();
   const rec = {
-    day, worker, range: { start, end: start + 24 * 3600e3 }, collectedAt: at(18, 35),
+    v: 2, day, worker, range: { start, end: start + 24 * 3600e3 }, collectedAt: at(18, 35),
     sources: {
       claudeCode: { available: true, sessions },
-      git: { available: true, repos: new Set(chunks.map((c) => c.key)).size, commits: commits.sort(byT) },
+      git: { available: true, repos: new Set(chunks.map((c) => c.key)).size, commits: commits.sort(byT), tops: [...new Set(chunks.map((c) => `c:/work/${c.key}`))], dirty: { at: at(18, 35), files: dirty, dirs: [] } },
       browser: { available: true, profiles: [{ id: 'Chrome/Default', name: worker, visits: pages.length }], searches: searches.sort(byT), pages: pages.sort(byT) },
     },
   };
@@ -163,7 +180,7 @@ function dayRecord(day, chunks, { summarized, worker }) {
     const head = `${String(y).slice(2)}.${pad(m)}.${pad(d)} 업무 내용 정리`;
     // 정리본은 많이 한 프로젝트부터 적는다(화면의 프로젝트 순서와 같다).
     const weight = (c) => sessions[chunks.indexOf(c)].prompts.length + c.lines.length;
-    const body = [...chunks].sort((a, b) => weight(b) - weight(a)).map((c, i) => [`${i + 1}. ${PROJECTS[c.key].name}: ${c.title}`, ...c.lines.map((l, k) => `   - ${l}${c.open && k === c.lines.length - 1 ? ' (진행 중)' : ''}`)].join('\n'));
+    const body = [...chunks].sort((a, b) => weight(b) - weight(a)).map((c, i) => [`${i + 1}. ${PROJECTS[c.key].name}: ${c.title}`, ...c.lines.map((l, k) => `   - ${l}${c.open && k === c.lines.length - 1 ? ' (진행 중)' : ''} [#${c.refs[k]}]`)].join('\n'));
     rec.summary = { text: `${head}\n${body.join('\n\n')}`, at: at(18, 40), by: 'claude-cli' };
   }
   return rec;

@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { posix } from 'node:path';
 import { HOST_OK } from '../config.mjs';
 import { blank, eachLine, feed, settle, utcDates } from './claude-code.mjs';
+import { statOf } from './git.mjs';
 
 const SSH = ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15', '-o', 'Compression=yes'];
 const FILE = Buffer.from('@@haruchi-file ');
@@ -81,7 +82,7 @@ while IFS= read -r d; do
   printf '@@haruchi-repo %s\\n' "$top"
   printf '%s\\n' "$lines"
   printf '@@haruchi-stat\\n'
-  git -C "$top" show --shortstat --format='%x01%H' $(printf '%s\\n' "$lines" | cut -f1) 2>/dev/null </dev/null
+  git -C "$top" -c core.quotepath=false show --shortstat --numstat --no-renames --format='%x01%H' $(printf '%s\\n' "$lines" | cut -f1) 2>/dev/null </dev/null
   printf '\\n@@haruchi-end\\n'
 done <<'HARUCHI_DIRS'
 ${dirs.join('\n')}
@@ -97,7 +98,6 @@ export function readCommits(text, host, { start, end }) {
   const tops = new Map(); // 저장소 → 프로젝트 이름
   const commits = [];
   const seen = new Set();
-  const n = (re, s) => Number((re.exec(s) ?? [])[1] ?? 0);
   let top = '';
   let mine = [];
   let stat = null;
@@ -112,7 +112,7 @@ export function readCommits(text, host, { start, end }) {
         const s = stats.get(c.hash) ?? '';
         commits.push({
           repo: posix.basename(top), repoPath: top, project: tops.get(top) || posix.basename(top), host, hash: c.hash.slice(0, 8), t: c.t, subject: c.subject,
-          files: n(/(\d+) files? changed/, s), added: n(/(\d+) insertions?/, s), removed: n(/(\d+) deletions?/, s),
+          ...statOf(s),
         });
       }
     }

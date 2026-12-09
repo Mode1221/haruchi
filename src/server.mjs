@@ -10,7 +10,9 @@ import { collectDay } from './collect/index.mjs';
 import { listProfiles } from './collect/browser.mjs';
 import { checkRemotes } from './collect/remote.mjs';
 import { tagProjects } from './project.mjs';
-import { countsOf, deleteDay, listDays, pruneCache, readDay, saveSummary, saveSummaryError, trimOlderThan, usage } from './store.mjs';
+import { countsOf, deleteDay, listDays, pruneCache, readDay, saveSummary, saveSummaryError, stampOf, trimOlderThan, usage } from './store.mjs';
+import { tasksOf } from './tasks.mjs';
+import { carryOver } from './carry.mjs';
 import { headerOf, summarize } from './summarize.mjs';
 import { search } from './search.mjs';
 
@@ -81,6 +83,17 @@ async function doSummarize(day, cfg) {
   } finally { t.done(); }
 }
 
+// 그날 기록을 작업 단위로 묶은 것. 파일이 바뀐 날만 다시 계산한다.
+const works = new Map();
+function workOf(day, rec) {
+  const stamp = stampOf(day);
+  const had = works.get(day);
+  if (had?.stamp === stamp) return had.work;
+  const work = tasksOf(rec);
+  works.set(day, { stamp, work });
+  return work;
+}
+
 const hasMaterial = (rec) => { const c = countsOf(rec); return c.sessions + c.commits + c.searches + c.pages > 0; };
 const backDays = (cfg, n) => Array.from({ length: n }, (_, i) => dayOf(new Date(Date.now() - (i + 1) * 86400e3), cfg.dayStartsAt));
 
@@ -120,13 +133,18 @@ export function serve(cfg0 = loadConfig()) {
         const ym = url.searchParams.get('ym') ?? '';
         if (!/^\d{4}-\d{2}$/.test(ym)) return json(res, 400, { error: 'bad month' });
         const days = {};
-        for (const d of listDays(ym)) { const rec = readDay(d); if (rec) days[d] = { counts: countsOf(rec), summary: rec.summary?.text ?? null, failed: !!rec.summaryError, collectedAt: rec.collectedAt }; }
+        for (const d of listDays(ym)) { const rec = readDay(d); if (rec) { const w = workOf(d, rec); days[d] = { counts: countsOf(rec), minutes: w.minutes, open: w.open, summary: rec.summary?.text ?? null, failed: !!rec.summaryError, collectedAt: rec.collectedAt }; } }
         return json(res, 200, { today: today(cfg.dayStartsAt), worker: cfg.worker, version: VERSION, days });
       }
       if (req.method === 'GET' && url.pathname === '/api/day') {
         const d = url.searchParams.get('d');
         if (!isDay(d)) return json(res, 400, { error: 'bad day' });
-        return json(res, 200, { day: d, header: headerOf(d), rec: tagProjects(readDay(d)) }); // 예전에 모은 날은 여기서 프로젝트를 붙인다
+        const rec = tagProjects(readDay(d)); // 예전에 모은 날은 여기서 프로젝트를 붙인다
+        return json(res, 200, { day: d, header: headerOf(d), rec, work: rec ? workOf(d, rec) : null });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/carry') {
+        const day = today(cfg.dayStartsAt);
+        return json(res, 200, { items: await carryOver(backDays(cfg, 7), readDay(day)) });
       }
       if (req.method === 'GET' && url.pathname === '/api/search') return json(res, 200, search((url.searchParams.get('q') ?? '').slice(0, 100)));
       if (req.method === 'GET' && url.pathname === '/api/progress') return json(res, 200, { job: progressOf(url.searchParams.get('d') ?? '') });
@@ -164,7 +182,7 @@ export function serve(cfg0 = loadConfig()) {
   // 켜 둔 동안 하는 일.
   //  - 15분마다 오늘 치를 모은다.
   //  - 정한 시각이 지났는데 오늘 정리가 없으면 정리한다(그 시각에 컴퓨터가 꺼져 있었어도 켜지면 한다).
-  //  - 하루에 한 번: 지난 7일 중 빠진 날을 모으고, 정리가 없는 날을 정리하고, 보관 기간이 지난 기록을 줄인다.
+  //  - 하루에 한 번: 지난 7일 중 빠진 날(과 예전 방식으로 모은 날)을 모으고, 정리가 없는 날을 정리하고, 보관 기간이 지난 기록을 줄인다.
   let lastCollect = 0;
   let catchUpDay = '';
   let working = false;
@@ -181,7 +199,8 @@ export function serve(cfg0 = loadConfig()) {
         trimOlderThan(cfg.keepDays, day);
         for (const d of backDays(cfg, 7)) {
           let rec = readDay(d);
-          if (!rec) rec = await queue(() => collectDay(d, cfg));
+          // 없는 날은 모으고, 작업 단위로 묶기 전에 모은 날은 한 번 다시 모은다(지시마다 고친 파일과 일한 시간이 그때부터 남는다).
+          if (!rec || (!rec.trimmed && (rec.v ?? 1) < 2)) rec = await queue(() => collectDay(d, cfg));
           if (auto(cfg) && !rec.summary && !rec.summaryError && !rec.trimmed && hasMaterial(rec)) { try { await doSummarize(d, cfg); } catch { /* 까닭은 그날 기록에 남는다 */ } }
         }
         pruneCache(backDays(cfg, 1)[0]); // 모으기용 임시 파일은 어제와 오늘 것만 남긴다

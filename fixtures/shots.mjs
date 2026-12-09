@@ -101,7 +101,7 @@ try {
   await size(1080, 860);
   await run(`
     await select(${JSON.stringify(day)});
-    st.side = projectsOf(st.rec)[0].key; renderSide();`);
+    document.querySelector('.sum .ref').click();`); // 정리본 첫 줄의 근거를 누른 모습: 그 작업의 커밋, 요청, 고친 파일이 열린다
   await shot('day.png', '#day', 48);
   console.log('연 날: ' + day);
   sock.close();

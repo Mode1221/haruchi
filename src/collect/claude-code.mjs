@@ -12,7 +12,11 @@ const ROOT = process.env.CLAUDE_CONFIG_DIR
   ? join(process.env.CLAUDE_CONFIG_DIR, 'projects')
   : join(homedir(), '.claude', 'projects');
 
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
+// git commit 을 돌린 명령의 결과에 찍힌 16진수 낱말("[main 1a2b3c4] 제목", "6909efe..78f1793", rev-parse 가 찍은 번호).
+// 그날 커밋 번호와 앞자리가 맞는 것만 나중에 쓰므로, 여기서는 후보를 모아 두기만 한다.
+const HEX = /\b[0-9a-f]{7,40}\b/g;
+const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b?.type === 'text' ? b.text : '')).join('\n') : '');
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 // 사람이 친 말이 아닌 것: 알림, 명령 출력, 다른 에이전트나 다른 세션이 보낸 글, 이어 붙인 요약.
 const SKIP_START = /^(<task-notification|<command-name|<command-message|<local-command|<user-prompt-submit-hook|<bash-|<side-sessions-event|<ci-monitor-event|<agent-message|<cross-session-message|<teammate-message|This session is being continued|\[Request interrupted|\[SYSTEM NOTIFICATION|Caveat:)/;
@@ -49,8 +53,10 @@ export function utcDates(start, end, asText = false) {
 
 export const blank = (file) => ({
   id: basename(file, '.jsonl'), title: '', cwd: '', branch: '', entry: '',
-  first: 0, last: 0, prompts: [], files: [], commits: 0, tools: 0, models: [], seen: [], cur: -1,
+  first: 0, last: 0, prompts: [], files: [], commits: 0, tools: 0, models: [], seen: [], cur: -1, pend: [],
 });
+// 지시 하나에 붙는 것: e 그 지시로 일한 마지막 시각, f 그때 고친 파일(세션 files 의 순번),
+// w 그 지시로 일한 구간들([시작, 끝]), c git commit 을 돌린 때([시작, 끝]), h 그 결과에 찍힌 커밋 번호 후보.
 
 const META = Buffer.from('{"type":"');
 const TITLE = Buffer.from('{"type":"custom-title"');
@@ -58,11 +64,24 @@ const SUMMARY = Buffer.from('{"type":"summary"');
 const QUEUE = Buffer.from('{"type":"queue-operation"');
 const starts = (buf, head) => buf.length >= head.length && buf.compare(head, 0, head.length, 0, head.length) === 0;
 
+// 지시 하나로 일한 구간을 잇는다. 5분 넘게 아무 일도 없었으면(오래 걸리는 명령, 허락 기다림) 끊고 새 구간으로 센다.
+const IDLE = 5 * 60e3;
+function work(p, t) {
+  p.e = Math.max(p.e ?? 0, t);
+  const w = (p.w ??= [[p.t, p.t]]);
+  const last = w.at(-1);
+  if (t <= last[1]) return;
+  if (t - last[1] <= IDLE) last[1] = t;
+  else if (w.length < 30) w.push([t, t]);
+}
+
 // 줄 하나를 상태에 반영한다. 줄은 아직 바이트 그대로다.
 export function feed(s, buf, startMs, endMs, needles) {
   const addPrompt = (t, text) => {
     const key = text.slice(0, 200);
-    if (s.seen.includes(key)) return;
+    // 대기열에 넣었던 말이 처리될 때 한 번 더 나온다. 그 뒤의 일은 그 말에 붙인다(오래전의 같은 말이면 그대로 둔다).
+    const at = s.seen.indexOf(key);
+    if (at >= 0) { if (at >= s.prompts.length - 3) s.cur = at; return; }
     s.seen.push(key);
     s.prompts.push({ t, text: redact(clip(text, 700)), answer: '' }); // 저장 전에 열쇠 값과 연락처를 지운다
     s.cur = s.prompts.length - 1;
@@ -94,18 +113,44 @@ export function feed(s, buf, startMs, endMs, needles) {
   if (o.entrypoint) s.entry = o.entrypoint;
   if (o.type === 'user') {
     if (o.isCompactSummary || o.isMeta) return;
-    const p = cleanPrompt(o.message?.content);
+    const body = o.message?.content;
+    if (Array.isArray(body) && s.pend?.length) {
+      // 방금 돌린 git commit 의 결과에서 커밋 번호를 읽는다.
+      for (const b of body) {
+        if (b?.type !== 'tool_result') continue;
+        const ran = s.pend.find((x) => x.id === b.tool_use_id);
+        if (!ran) continue;
+        s.pend = s.pend.filter((x) => x !== ran);
+        if (s.cur < 0) continue;
+        const p = s.prompts[s.cur];
+        if ((p.c ??= []).length < 40) p.c.push([ran.t, t]);
+        for (const m of textOf(b.content).slice(0, 20000).matchAll(HEX)) {
+          const h = m[0].slice(0, 12);
+          if (/[a-f]/.test(h) && /\d/.test(h) && (p.h ??= []).length < 40 && !p.h.includes(h)) p.h.push(h);
+        }
+      }
+    }
+    const p = cleanPrompt(body);
     if (p) addPrompt(t, p);
+    else if (s.cur >= 0) work(s.prompts[s.cur], t); // 도구 결과가 돌아온 때까지는 그 지시로 일한 것이다
     return;
   }
   if (o.message?.model && !s.models.includes(o.message.model)) s.models.push(o.message.model);
+  if (s.cur >= 0) work(s.prompts[s.cur], t);
   for (const b of o.message?.content ?? []) {
     if (b?.type === 'text' && b.text?.trim() && s.cur >= 0) s.prompts[s.cur].answer = redact(clip(b.text.trim(), 700));
     else if (b?.type === 'tool_use') {
       s.tools++;
       const inp = b.input ?? {};
-      if (EDIT_TOOLS.has(b.name) && typeof inp.file_path === 'string' && !s.files.includes(inp.file_path)) s.files.push(inp.file_path);
-      if ((b.name === 'Bash' || b.name === 'PowerShell') && /\bgit\b[^\n|;&]*\bcommit\b/.test(inp.command ?? '')) s.commits++;
+      if (EDIT_TOOLS.has(b.name) && typeof inp.file_path === 'string') {
+        let i = s.files.indexOf(inp.file_path);
+        if (i < 0) i = s.files.push(inp.file_path) - 1;
+        if (s.cur >= 0) { const p = s.prompts[s.cur]; if (!(p.f ??= []).includes(i)) p.f.push(i); }
+      }
+      if ((b.name === 'Bash' || b.name === 'PowerShell') && /\bgit\b[^\n|;&]*\bcommit\b/.test(inp.command ?? '')) {
+        s.commits++;
+        if (b.id) (s.pend ??= []).push({ id: b.id, t });
+      }
     }
   }
 }
@@ -143,8 +188,10 @@ export function settle(states, ignore = []) {
     const prev = byId.get(s.id);
     if (!prev) { byId.set(s.id, s); continue; }
     const later = s.last >= prev.last ? s : prev;
+    const files = [...new Set([...prev.files, ...s.files])];
+    for (const p of s.prompts) if (p.f) p.f = p.f.map((i) => files.indexOf(s.files[i])).filter((i) => i >= 0); // 순번을 합친 목록의 순번으로
     prev.prompts.push(...s.prompts);
-    prev.files = [...new Set([...prev.files, ...s.files])];
+    prev.files = files;
     prev.models = [...new Set([...prev.models, ...s.models])];
     Object.assign(prev, { title: later.title || prev.title, cwd: later.cwd || prev.cwd, branch: later.branch || prev.branch, first: Math.min(prev.first, s.first), last: Math.max(prev.last, s.last), commits: Math.max(prev.commits, s.commits), tools: Math.max(prev.tools, s.tools) });
   }
@@ -164,7 +211,7 @@ export function settle(states, ignore = []) {
     const had = s.prompts.length;
     s.prompts = s.prompts.filter((p) => !dup(p)).sort((a, b) => a.t - b.t);
     if (had && !s.prompts.length) continue;
-    const { seen, cur, ...rest } = s;
+    const { seen, cur, pend, ...rest } = s;
     sessions.push(rest);
   }
   return sessions;
