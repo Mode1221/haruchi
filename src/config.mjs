@@ -18,7 +18,7 @@ export const DEFAULTS = {
   dayStartsAt: 5,              // 하루의 경계(시). 새벽 5시 전 작업은 전날로 친다.
   summarizeAt: '',             // 자동 정리 시각 'HH:MM'. 비우면 자동 정리 안 함.
   summarizer: 'session',       // session | claude-cli
-  detail: 'titles',            // titles(제목만) | brief(제목 + 한두 줄)
+  detail: 'projects',          // projects(프로젝트별로 묶어 한 일을 하나씩) | titles(제목만) | brief(제목 + 한두 줄)
   extra: '',                   // 정리할 때 더할 말 (예: "프로젝트별로 묶어 줘")
   keepDays: 0,                 // 자세한 기록 보관 기간(일). 0 이면 계속 둔다. 정리본은 지우지 않는다.
   sources: { claudeCode: true, git: true, browser: true },
@@ -74,7 +74,7 @@ export function saveConfig(patch) {
   next.dayStartsAt = Math.min(12, Math.max(0, Number(next.dayStartsAt) || 0));
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(next.summarizeAt ?? '')) next.summarizeAt = '';
   if (!['session', 'claude-cli'].includes(next.summarizer)) next.summarizer = 'session';
-  if (!['titles', 'brief'].includes(next.detail)) next.detail = 'titles';
+  if (!['projects', 'titles', 'brief'].includes(next.detail)) next.detail = 'projects';
   next.extra = typeof next.extra === 'string' ? next.extra.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
   next.keepDays = [0, 30, 90, 180, 365].includes(Number(next.keepDays)) ? Number(next.keepDays) : 0;
   // 밖에서 들어온 값은 모양을 다시 맞춘다. 모르는 값이 설정 파일에 섞이지 않게.

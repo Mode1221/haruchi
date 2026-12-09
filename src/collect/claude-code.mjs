@@ -204,5 +204,6 @@ export async function collectClaudeCode({ start, end, ignoreCwdUnder = [], day =
     const { seen, cur, ...rest } = s;
     sessions.push(rest);
   }
-  return { available: true, sessions };
+  // found: 이번에 대화 기록 파일을 찾은 세션. 전에 모았는데 여기 없는 세션은 파일이 지워진 것이다.
+  return { available: true, sessions, found: files.map((f) => basename(f.full, '.jsonl')) };
 }

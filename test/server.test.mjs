@@ -74,6 +74,7 @@ test('입장 번호는 한 번만 쓸 수 있고, 들어오면 쿠키로 화면�
 test('설정은 모양을 맞춰 저장하고, 모르는 값은 버린다', async () => {
   const r = await (await fetch(`${base}/api/config`, { method: 'POST', headers: keyed(), body: JSON.stringify({ summarizer: 'rm -rf', keepDays: 7, extra: 'x'.repeat(999), port: 1, guided: 'yes', browser: { accounts: [' Me@Example.com ', 7], profiles: ['Chrome/Profile 3', 5], excludeProfiles: ['x'], excludeDomains: 'nope' }, hack: 1 }) })).json();
   assert.equal(r.summarizer, 'session');
+  assert.equal(r.detail, 'projects');
   assert.equal(r.keepDays, 0);
   assert.equal(r.extra.length, 300);
   assert.equal(r.port, PORT);

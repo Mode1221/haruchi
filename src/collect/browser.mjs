@@ -57,7 +57,10 @@ export function parseVisit(rawUrl, title) {
     }
   }
   // 주소의 ? 뒤는 버린다. 토큰이나 개인 값이 실리는 자리라서.
-  return { kind: 'page', host, url: `${u.origin}${u.pathname}`.slice(0, 300), title: NO_TITLE.test(host) ? '' : (title || '').slice(0, 160) };
+  // 제목이 없는 페이지는 브라우저가 주소를 제목 자리에 넣는다. 그런 제목에서도 ? 뒤는 버린다.
+  const t = (title || '').trim();
+  const shown = /^(https?:\/\/)?[\w.-]+(:\d+)?\/\S*$/.test(t) ? t.replace(/[?#].*$/, '') : t;
+  return { kind: 'page', host, url: `${u.origin}${u.pathname}`.slice(0, 300), title: NO_TITLE.test(host) ? '' : shown.slice(0, 160) };
 }
 
 function readHistory(file, startMs, endMs, DatabaseSync) {

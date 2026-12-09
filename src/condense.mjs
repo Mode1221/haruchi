@@ -12,7 +12,7 @@ function pick(arr, head, last) {
   return { items: [...arr.slice(0, head), ...arr.slice(-last)], skipped: arr.length - head - last, cut: head };
 }
 
-export function condense(rec, { maxChars = 14000 } = {}) {
+export function condense(rec, { maxChars = 14000, head = 4, last = 5, titles = 3 } = {}) {
   const out = [];
   const sessions = rec.sources?.claudeCode?.sessions ?? [];
   const commits = rec.sources?.git?.commits ?? [];
@@ -23,8 +23,8 @@ export function condense(rec, { maxChars = 14000 } = {}) {
     out.push('## AI 세션 (Claude Code)');
     const perSession = Math.max(1200, Math.floor((maxChars * 0.7) / sessions.length));
     for (const s of sessions) {
-      const lines = [`- 세션: ${s.title ? `"${clip(s.title, 60)}"` : '(제목 없음)'} · 폴더 ${tail(s.cwd) || '?'}${s.branch ? ` · 브랜치 ${s.branch}` : ''} · ${hhmm(s.first)}~${hhmm(s.last)} · 지시 ${s.prompts.length}번`];
-      const { items, skipped, cut } = pick(s.prompts, 4, 5);
+      const lines = [`- 세션: ${s.title ? `"${clip(s.title, 60)}"` : '(제목 없음)'} · ${s.project && s.project !== '기타' ? `프로젝트 ${s.project}` : s.project ? '프로젝트 표시 없음' : `폴더 ${tail(s.cwd) || '?'}`}${s.branch ? ` · 브랜치 ${s.branch}` : ''} · ${hhmm(s.first)}~${hhmm(s.last)} · 지시 ${s.prompts.length}번`];
+      const { items, skipped, cut } = pick(s.prompts, head, last);
       items.forEach((p, i) => {
         if (skipped && i === cut) lines.push(`  (가운데 지시 ${skipped}번 줄임)`);
         lines.push(`  ${hhmm(p.t)} 지시: ${clip(p.text, 220)}`);
@@ -39,7 +39,7 @@ export function condense(rec, { maxChars = 14000 } = {}) {
 
   if (commits.length) {
     out.push('', '## 이 컴퓨터에서 만든 커밋');
-    for (const c of commits.slice(0, 40)) out.push(`- ${hhmm(c.t)} [${c.repo}] ${clip(c.subject, 120)} (파일 ${c.files}개, +${c.added} -${c.removed})`);
+    for (const c of commits.slice(0, 40)) out.push(`- ${hhmm(c.t)} [${c.project && c.project !== c.repo ? `${c.project} · ${c.repo}` : c.repo}] ${clip(c.subject, 120)} (파일 ${c.files}개, +${c.added} -${c.removed})`);
     if (commits.length > 40) out.push(`- 외 ${commits.length - 40}건`);
   }
 
@@ -48,9 +48,13 @@ export function condense(rec, { maxChars = 14000 } = {}) {
     const qs = [...new Set(searches.map((s) => s.q))].slice(0, 25);
     if (qs.length) out.push(`- 검색어: ${qs.map((q) => clip(q, 60)).join(' / ')}`);
     const hosts = new Map();
-    for (const p of pages) { const h = hosts.get(p.host) ?? { n: 0, titles: new Set() }; h.n++; if (p.title) h.titles.add(clip(p.title, 50)); hosts.set(p.host, h); }
+    // 사이트마다 많이 본 화면(제목)부터 몇 개를 붙인다. 세션 없이 웹에서만 한 일은 이것이 유일한 근거다.
+    for (const p of pages) { const h = hosts.get(p.host) ?? { n: 0, titles: new Map() }; h.n++; if (p.title) { const k = clip(p.title, 60); h.titles.set(k, (h.titles.get(k) ?? 0) + 1); } hosts.set(p.host, h); }
     const top = [...hosts.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 12);
-    for (const [host, h] of top) out.push(`- ${host} ${h.n}번: ${[...h.titles].slice(0, 3).join(' | ')}`);
+    for (const [host, h] of top) {
+      const seen = [...h.titles.entries()].sort((a, b) => b[1] - a[1]).slice(0, titles).map(([t, n]) => (n > 1 && titles > 3 ? `${t} (${n}번)` : t));
+      out.push(`- ${host} ${h.n}번: ${seen.join(' | ')}`);
+    }
   }
 
   if (!out.length) return '';
