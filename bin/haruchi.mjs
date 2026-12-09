@@ -22,6 +22,13 @@ process.emit = function (name, data, ...rest) {
   return emit.call(this, name, data, ...rest);
 };
 
+// 낮은 Node 에서는 브라우저 기록이 말없이 빠지므로(node:sqlite 를 못 쓴다) 처음부터 알리고 멈춘다.
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 13)) {
+  console.error(`Node 22.13 이상이 필요해요 (지금은 ${process.version}). https://nodejs.org 에서 LTS를 받아 설치하고, 터미널을 새로 연 뒤 다시 해 주세요.`);
+  process.exit(1);
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 // 예전 이름으로 설치한 컴퓨터라면 새 폴더를 만들기 전에 기록부터 옮긴다.
 const moved = cmd === 'install' ? await (await import('../src/legacy.mjs')).adoptLegacy() : null;

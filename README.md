@@ -26,7 +26,7 @@ AI 세션 기록이나 커밋으로 일간 보고를 만드는 도구는 이미 
 
 ## 설치
 
-Node 22.13 이상을 깔고([nodejs.org](https://nodejs.org)) 터미널에 한 줄을 넣어요. Windows, macOS, Linux 모두 같아요.
+Node 22.13 이상이 있으면 터미널에 한 줄을 넣어요. Windows, macOS, Linux 모두 같아요.
 
 ```
 npx -y github:Mode1221/haruchi install
@@ -37,6 +37,23 @@ git이 없는 컴퓨터는 이 줄을 써요.
 ```
 npx -y https://github.com/Mode1221/haruchi/tarball/main install
 ```
+
+### Node가 없거나 터미널이 낯설다면
+
+Claude Code에 아래 글을 그대로 붙여 넣으면 대신 설치해 줘요.
+
+```
+이 컴퓨터에 하루치(https://github.com/Mode1221/haruchi)를 설치해 줘.
+Node 22.13 이상이 없으면 먼저 깔고, README의 설치 줄을 실행한 다음 캘린더 주소를 알려 줘.
+```
+
+직접 하려면 세 단계예요.
+
+1. [nodejs.org](https://nodejs.org)에서 LTS 설치 파일을 받아 실행해요. 묻는 것은 모두 기본값으로 두면 돼요.
+2. 터미널을 새로 열어요. Windows는 시작 메뉴에서 "PowerShell"을, macOS는 "터미널"을 찾아 열면 돼요.
+3. 위의 설치 한 줄을 붙여 넣고 Enter를 눌러요.
+
+`node -v`를 넣었을 때 v22.13보다 낮은 숫자가 나오면 1번부터 다시 해요.
 
 설치가 하는 일은 네 가지예요.
 
