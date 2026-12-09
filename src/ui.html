@@ -110,6 +110,12 @@
   .rhosts p { margin:4px 0 0; color:var(--muted); font-size:12.5px; overflow-wrap:anywhere; }
   .rhosts p.bad { color:var(--warn); }
   .rhosts:empty { display:none; }
+  .prog { background:var(--accent-soft); border-radius:12px; padding:10px 12px; margin-bottom:10px; }
+  .prog .pt { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+  .prog .pt span, .prog .pl { color:var(--muted); font-size:12.5px; }
+  .prog .bar { height:6px; border-radius:999px; background:#fff; margin:8px 0 6px; overflow:hidden; }
+  .prog .bar i { display:block; height:100%; border-radius:999px; background:var(--accent); transition:width .4s; }
+  #panel.busy .row { display:none; }
   .note { background:var(--warn-soft); color:var(--warn); border-radius:12px; padding:10px 12px; margin-bottom:10px; }
   .note textarea { width:100%; min-height:110px; margin:8px 0 6px; border:1px solid var(--line); border-radius:10px; padding:8px; background:#fff; color:var(--text); resize:vertical; }
   .chips { display:flex; flex-wrap:wrap; gap:4px; padding-top:6px; }
@@ -271,7 +277,18 @@ const api = async (path, body) => {
   return j;
 };
 // 열린 창(dialog)은 화면 맨 위층에 떠서, 알림도 그 안으로 옮겨야 가려지지 않는다.
-const toast = (msg) => { const t = $('#toast'); (document.querySelector('dialog[open]') || document.body).append(t); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); };
+const toast = (msg, ms = 1800) => { const t = $('#toast'); (document.querySelector('dialog[open]') || document.body).append(t); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), ms); };
+// 끝났다는 알림. 다른 탭을 보고 있으면 탭 제목에 표시해 두고, 돌아왔을 때 알려 준다.
+function notify(msg) {
+  if (!document.hidden) { toast(msg, 4000); return; }
+  document.title = '✓ 하루치';
+  document.addEventListener('visibilitychange', function back() {
+    if (document.hidden) return;
+    document.removeEventListener('visibilitychange', back);
+    document.title = '하루치';
+    toast(msg, 4000);
+  });
+}
 const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast('복사했어요'); } catch { toast('복사하지 못했어요'); } };
 const items = (text) => (text || '').split('\n').map((l) => /^\s*\d+\.\s+(.*)$/.exec(l)?.[1]).filter(Boolean);
 
@@ -301,7 +318,7 @@ function hl(text, toks) {
 }
 
 // side: 오른쪽에 펼친 기록 종류, filter: 그 안에서 찾는 말, openS: 펼쳐 둔 세션
-const st = { ym: '', sel: '', month: { days: {}, today: '' }, pending: null, busy: false, editing: false, rec: null, side: '', filter: '', openS: new Set() };
+const st = { ym: '', sel: '', month: { days: {}, today: '' }, pending: null, busy: false, job: null, wseq: 0, editing: false, rec: null, side: '', filter: '', openS: new Set() };
 
 async function loadMonth() {
   st.month = await api('/api/month?ym=' + st.ym);
@@ -340,27 +357,80 @@ async function select(day, opts = {}) {
   await Promise.all([loadMonth(), loadDay()]);
   if (!dayDlg.open) dayDlg.showModal();
   $('#panel').scrollTop = 0;
+  // 이미 돌고 있는 일(자동 정리, 창을 닫기 전에 누른 것)이 있으면 진행을 이어서 보여 주고, 끝나면 새로 읽는다.
+  if (!st.busy) watch(day).then((seen) => { if (seen && st.sel === day) Promise.all([loadMonth(), loadDay()]); });
 }
 $('#dayClose').onclick = () => dayDlg.close();
 dayDlg.addEventListener('click', (e) => { if (e.target === dayDlg && !st.editing) dayDlg.close(); }); // 바깥 어두운 곳을 누르면 닫는다(고치는 중에는 글이 날아가지 않게 그대로 둔다)
 $('#sideClose').onclick = () => { st.side = ''; st.filter = ''; renderSide(); };
 $('#sideFind').oninput = (e) => { st.filter = e.target.value; renderSide(); };
-dayDlg.addEventListener('close', () => { st.sel = ''; st.pending = null; st.editing = false; st.side = ''; st.filter = ''; dayDlg.classList.remove('wide'); document.querySelector('.cell.sel')?.classList.remove('sel'); });
+dayDlg.addEventListener('close', () => { st.sel = ''; st.job = null; st.pending = null; st.editing = false; st.side = ''; st.filter = ''; dayDlg.classList.remove('wide'); document.querySelector('.cell.sel')?.classList.remove('sel'); });
 
-async function act(label, fn) {
-  if (st.busy) return;
-  st.busy = true; toast(label);
-  try { await fn(); } catch (e) { toast(e.message); } finally { st.busy = false; }
-  await Promise.all([loadMonth(), st.sel && loadDay()]);
+// 진행 표시. 버튼이 있던 자리에 지금 하는 일, 몇 번째 단계인지, 걸린 시간을 보여 준다.
+const STEP = { wait: '앞선 작업이 끝나기를 기다리는 중', sessions: 'AI 세션 기록을 읽는 중', remote: '서버에서 기록을 가져오는 중', git: '커밋을 찾는 중', browser: '브라우저 기록을 읽는 중', send: 'AI가 기록을 읽는 중', write: '정리본을 쓰는 중' };
+const progBox = el('div', { class: 'prog' });
+function paintJob() {
+  const j = st.job;
+  const p = $('#panel');
+  p.classList.toggle('busy', !!j);
+  if (!j) { progBox.remove(); return; }
+  // 정리는 시간이 대부분 AI 쪽에서 가므로 막대도 그렇게 나눈다: 모으기 35%, AI가 읽기 15%, 쓰기 50%(정리본은 보통 1,800자 안팎).
+  const m = j.ai ? j.n - 2 : j.n;
+  const pct = j.i < 0 || !j.n ? 3
+    : j.step === 'write' ? 50 + Math.round(Math.min(0.95, j.chars / 1800) * 50)
+    : j.step === 'send' ? 40
+    : Math.round(((j.i + 0.5) / Math.max(1, m)) * (j.ai ? 35 : 100));
+  progBox.replaceChildren(
+    el('div', { class: 'pt' }, el('b', {}, j.kind === 'summarize' ? '정리하는 중이에요' : '기록을 모으는 중이에요'), el('span', {}, (j.i >= 0 ? (j.i + 1) + '/' + j.n + ' · ' : '') + Math.round(j.elapsed / 1000) + '초')),
+    el('div', { class: 'bar' }, el('i', { style: 'width:' + pct + '%' })),
+    el('div', { class: 'pl' }, (STEP[j.step] || '') + (j.step === 'write' && j.chars ? ' (' + j.chars + '자)' : '')));
+  if (progBox.parentNode !== p) { const row = p.querySelector('.row'); if (row) row.before(progBox); else p.prepend(progBox); }
 }
-const collect = () => act('기록을 모으는 중이에요', () => api('/api/collect', { d: st.sel }));
-const summarize = () => act('정리하는 중이에요', async () => { const r = await api('/api/summarize', { d: st.sel }); st.pending = r.ok ? null : r.prompt; });
+// 그날 일이 끝날 때까지 진행을 물어 온다. 창을 닫거나 다른 날로 가면 그만둔다.
+async function watch(day, first) {
+  const my = ++st.wseq;
+  const t0 = Date.now();
+  let seen = false;
+  for (;;) {
+    let j = null;
+    try { j = (await api('/api/progress?d=' + day)).job; } catch { /* 다음에 다시 묻는다 */ }
+    if (st.sel !== day || my !== st.wseq) return seen;
+    if (j) seen = true;
+    st.job = j || (st.busy && first ? Object.assign({}, first, { elapsed: Date.now() - t0 }) : null);
+    paintJob();
+    if (!j && !st.busy) return seen;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+async function act(kind, fn) {
+  if (st.busy) { toast('앞선 작업이 아직 끝나지 않았어요'); return; }
+  const day = st.sel;
+  const t0 = Date.now();
+  st.busy = true;
+  watch(day, { kind, step: 'wait', i: -1, n: 0, chars: 0 });
+  let msg;
+  try { msg = await fn(Math.round((Date.now() - t0) / 1000)); } catch (e) { msg = e.message; } finally { st.busy = false; }
+  if (st.sel === day) { st.wseq++; st.job = null; }
+  await Promise.all([loadMonth(), st.sel && loadDay()]);
+  notify(msg);
+}
+const secs = (t0) => Math.max(1, Math.round((Date.now() - t0) / 1000)) + '초';
+const collect = () => { const t0 = Date.now(); return act('collect', async () => {
+  const s = srcOf((await api('/api/collect', { d: st.sel })).rec);
+  return '기록을 다 모았어요. 세션 ' + s.sessions.length + '개, 커밋 ' + s.commits.length + '건, 웹 ' + (s.searches.length + s.pages.length) + '번 (' + secs(t0) + ')';
+}); };
+const summarize = () => { const t0 = Date.now(); return act('summarize', async () => {
+  const r = await api('/api/summarize', { d: st.sel });
+  st.pending = r.ok ? null : r.prompt;
+  return r.ok ? '정리를 마쳤어요 (' + secs(t0) + ')' : '기록을 모았어요. 정리는 AI에게 요청해 주세요.';
+}); };
 
 async function loadDay() {
   const { rec } = await api('/api/day?d=' + st.sel);
   st.rec = rec;
   renderMain();
   renderSide();
+  paintJob();
 }
 
 const SRC = { searches: '검색어', pages: '방문 사이트' };

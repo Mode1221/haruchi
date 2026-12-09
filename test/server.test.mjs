@@ -85,6 +85,8 @@ test('설정은 모양을 맞춰 저장하고, 모르는 값은 버린다', asyn
   const post = async (body) => (await fetch(`${base}/api/config`, { method: 'POST', headers: keyed(), body: JSON.stringify(body) })).json();
   assert.deepEqual((await post({ remotes: ['my-server', ' user@example.com ', '-oProxyCommand=calc', 'a b', 'x;rm', 'my-server', 7] })).remotes, ['my-server', 'user@example.com']);
   assert.deepEqual((await post({ remotes: [] })).remotes, []);
+  // 하는 일이 없을 때 진행을 물으면 비어 있다.
+  assert.deepEqual(await (await fetch(`${base}/api/progress?d=2026-12-02`, { headers: keyed() })).json(), { job: null });
 });
 
 test('하루 기록: 정리본 저장, 손으로 고치기, 지우기', async () => {

@@ -43,14 +43,42 @@ function readBody(req) {
   });
 }
 
+// 날짜마다 지금 하고 있는 일. 화면이 물어 와서 진행을 보여 준다.
+const jobs = new Map();
+function track(day, kind, cfg) {
+  const steps = [
+    cfg.sources.claudeCode && 'sessions',
+    (cfg.remotes ?? []).length && (cfg.sources.claudeCode || cfg.sources.git) && 'remote',
+    cfg.sources.git && 'git',
+    cfg.sources.browser && 'browser',
+    ...(kind === 'summarize' && cfg.summarizer === 'claude-cli' ? ['send', 'write'] : []),
+  ].filter(Boolean);
+  const job = { kind, steps, step: 'wait', chars: 0, startedAt: Date.now() };
+  jobs.set(day, job);
+  return { step: (s) => { job.step = s; }, chars: (n) => { job.chars = n; }, done: () => { if (jobs.get(day) === job) jobs.delete(day); } };
+}
+const progressOf = (day) => {
+  const j = jobs.get(day);
+  return j ? { kind: j.kind, step: j.step, i: j.steps.indexOf(j.step), n: j.steps.length, ai: j.steps.includes('send'), chars: j.chars, elapsed: Date.now() - j.startedAt } : null;
+};
+
+async function doCollect(day, cfg) {
+  const t = track(day, 'collect', cfg);
+  try { return await queue(() => collectDay(day, cfg, t.step)); } finally { t.done(); }
+}
+
 async function doSummarize(day, cfg) {
-  const rec = await queue(() => collectDay(day, cfg));
-  if (rec.trimmed) throw new Error('보관 기간이 지나 자세한 기록을 지운 날이라 다시 정리할 수 없어요.');
-  let r;
-  try { r = await summarize(rec, cfg); }
-  catch (e) { saveSummaryError(day, e?.message ?? e); throw e; }
-  if (r.ok) return { ok: true, rec: saveSummary(day, r.text, r.by) };
-  return { ok: false, needsSession: true, prompt: r.prompt, rec };
+  const t = track(day, 'summarize', cfg);
+  try {
+    const rec = await queue(() => collectDay(day, cfg, t.step));
+    if (rec.trimmed) throw new Error('보관 기간이 지나 자세한 기록을 지운 날이라 다시 정리할 수 없어요.');
+    let r;
+    t.step('send');
+    try { r = await summarize(rec, cfg, (p) => { t.step('write'); t.chars(p.chars); }); }
+    catch (e) { saveSummaryError(day, e?.message ?? e); throw e; }
+    if (r.ok) return { ok: true, rec: saveSummary(day, r.text, r.by) };
+    return { ok: false, needsSession: true, prompt: r.prompt, rec };
+  } finally { t.done(); }
 }
 
 const hasMaterial = (rec) => { const c = countsOf(rec); return c.sessions + c.commits + c.searches + c.pages > 0; };
@@ -101,6 +129,7 @@ export function serve(cfg0 = loadConfig()) {
         return json(res, 200, { day: d, header: headerOf(d), rec: tagProjects(readDay(d)) }); // 예전에 모은 날은 여기서 프로젝트를 붙인다
       }
       if (req.method === 'GET' && url.pathname === '/api/search') return json(res, 200, search((url.searchParams.get('q') ?? '').slice(0, 100)));
+      if (req.method === 'GET' && url.pathname === '/api/progress') return json(res, 200, { job: progressOf(url.searchParams.get('d') ?? '') });
       if (req.method === 'GET' && url.pathname === '/api/usage') return json(res, 200, usage());
       if (req.method === 'GET' && url.pathname === '/api/config') return json(res, 200, cfg);
       if (req.method === 'GET' && url.pathname === '/api/profiles') return json(res, 200, { profiles: listProfiles() });
@@ -117,7 +146,7 @@ export function serve(cfg0 = loadConfig()) {
           return json(res, 200, { code: c });
         }
         if (!isDay(body.d)) return json(res, 400, { error: 'bad day' });
-        if (url.pathname === '/api/collect') return json(res, 200, { rec: await queue(() => collectDay(body.d, cfg)) });
+        if (url.pathname === '/api/collect') return json(res, 200, { rec: await doCollect(body.d, cfg) });
         if (url.pathname === '/api/summarize') return json(res, 200, await doSummarize(body.d, cfg));
         if (url.pathname === '/api/delete') return json(res, 200, { deleted: deleteDay(body.d) });
         if (url.pathname === '/api/summary') {

@@ -1,14 +1,13 @@
 // 이 컴퓨터에서 만든 커밋만 센다.
 // git log 는 받아 온 남의 커밋까지 보여 주므로, 이 컴퓨터의 동작 기록(reflog)에서 "commit" 으로 남은 것만 고른다.
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
-const git = (cwd, args) => {
-  try {
-    return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, timeout: 20000 });
-  } catch { return ''; }
-};
+// 기다리는 동안 캘린더가 다른 요청(진행 표시 등)에 답할 수 있게, 멈추지 않는 방식으로 부른다.
+const git = (cwd, args) => new Promise((done) => {
+  execFile('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true, timeout: 20000 }, (err, out) => done(err ? '' : out));
+});
 
 // 폴더에서 위로 올라가며 저장소를 찾는다. git 을 부르지 않고 .git 만 본다(폴더마다 부르면 느리다).
 // worktree 는 .git 이 파일이고 그 안에 본체 위치가 적혀 있어서, 같은 저장소는 한 번만 보게 본체 위치로 묶는다.
@@ -33,7 +32,7 @@ export function repoOf(dir) {
   return null;
 }
 
-export function collectGit({ start, end, dirs = [] }) {
+export async function collectGit({ start, end, dirs = [] }) {
   const startMs = start.getTime();
   const endMs = end.getTime();
   const repos = new Map(); // 같은 저장소의 worktree 는 한 번만 본다
@@ -47,7 +46,7 @@ export function collectGit({ start, end, dirs = [] }) {
   const commits = [];
   const seen = new Set();
   for (const r of repos.values()) {
-    const out = git(r.top, ['log', '-g', '--all', '--date=iso-strict', '--format=%H%x09%gd%x09%gs%x09%s']);
+    const out = await git(r.top, ['log', '-g', '--all', '--date=iso-strict', '--format=%H%x09%gd%x09%gs%x09%s']);
     const mine = [];
     for (const line of out.split('\n')) {
       const [hash, gd, gs, subject] = line.split('\t');
@@ -61,7 +60,7 @@ export function collectGit({ start, end, dirs = [] }) {
     if (!mine.length) continue;
     // 바뀐 양은 커밋마다 따로 묻지 않고 한 번에 받는다.
     const stats = new Map();
-    const raw = git(r.top, ['show', '--shortstat', '--format=%x01%H', ...mine.map((c) => c.hash)]);
+    const raw = await git(r.top, ['show', '--shortstat', '--format=%x01%H', ...mine.map((c) => c.hash)]);
     for (const block of raw.split('\x01').slice(1)) {
       const nl = block.indexOf('\n');
       stats.set(block.slice(0, nl < 0 ? undefined : nl).trim(), nl < 0 ? '' : block.slice(nl));

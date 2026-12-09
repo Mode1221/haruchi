@@ -53,6 +53,16 @@ test('이 컴퓨터의 Claude Code 로 정리: 기록을 표준 입력으로 넘
   assert.equal(r.text, '26.12.02 업무 내용 정리\n1. 받은 글 있음\n\n2. 둘째 항목');
 });
 
+test('정리본이 써지는 동안 지금까지 쓴 글자 수를 알린다', async () => {
+  process.env.HARUCHI_CLAUDE_BIN = fake;
+  process.env.FAKE_CLAUDE_STREAM = '1';
+  const seen = [];
+  const r = await summarize(sample(), { summarizer: 'claude-cli', detail: 'titles' }, (p) => seen.push(p.chars));
+  delete process.env.FAKE_CLAUDE_STREAM;
+  assert.equal(r.text, '26.12.02 업무 내용 정리\n1. 조각 하나');
+  assert.deepEqual(seen, ['26.12.02 업무 내용 정리\n1. 조각'.length, '26.12.02 업무 내용 정리\n1. 조각 하나'.length]);
+});
+
 test('Claude Code 에 로그인이 안 되어 있으면 고칠 방법을 알려 준다', async () => {
   process.env.HARUCHI_CLAUDE_BIN = fake;
   process.env.FAKE_CLAUDE_FAIL = '1';

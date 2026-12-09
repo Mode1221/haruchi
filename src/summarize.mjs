@@ -68,34 +68,52 @@ function whyFailed(msg) {
 }
 
 // 이 컴퓨터에 깔린 Claude Code를 불러서 정리한다. 쓰던 구독 그대로 돈다.
-function viaClaudeCli(prompt) {
+// onProgress: 글이 써지는 대로 지금까지 쓴 글자 수를 알린다.
+function viaClaudeCli(prompt, onProgress = () => {}) {
   ensureDirs();
   return new Promise((resolve, reject) => {
     // 기록은 명령줄이 아니라 표준 입력으로 넘긴다. 정리용 세션은 따로 떨어진 폴더에서 띄워 수집 대상에서 빠지게 한다.
     // 도구를 하나도 주지 않고(--tools ""), 다른 연결도 붙이지 않고(--strict-mcp-config), 대화를 디스크에 남기지 않는다.
     // 기록 안에 섞인 글이 무엇을 시키든, 이 세션은 글을 쓰는 것 말고는 할 수 있는 일이 없다.
     const bin = process.env.HARUCHI_CLAUDE_BIN || 'claude';
-    const child = spawn(`${bin} -p --output-format text --tools "" --strict-mcp-config --no-session-persistence`, { cwd: SUMMARIZER_CWD, shell: true, windowsHide: true, env: cleanEnv() });
-    let out = '';
+    // 쓰는 도중의 글을 받으려고 줄마다 JSON 으로 받는다(stream-json). 끝에 오는 result 줄이 완성본이다.
+    const child = spawn(`${bin} -p --output-format stream-json --verbose --include-partial-messages --tools "" --strict-mcp-config --no-session-persistence`, { cwd: SUMMARIZER_CWD, shell: true, windowsHide: true, env: cleanEnv() });
+    let out = '';   // JSON 이 아닌 줄(오류 글, 글만 내는 예전 방식)
     let err = '';
+    let part = '';  // 쓰는 도중에 받은 글
+    let done = null; // 완성본
+    let failed = '';
+    let rest = '';
+    const take = (line) => {
+      if (!line.trim()) { if (out) out += '\n'; return; } // 글만 내는 방식에서는 빈 줄도 글의 일부다
+      let o;
+      try { o = JSON.parse(line); } catch { out += line + '\n'; return; }
+      if (!o || typeof o !== 'object') { out += line + '\n'; return; }
+      const d = o.type === 'stream_event' ? o.event?.delta : null;
+      if (d?.type === 'text_delta' && typeof d.text === 'string') { part += d.text; onProgress({ chars: part.length }); }
+      else if (o.type === 'result') { if (o.is_error) failed = String(o.result ?? ''); else if (typeof o.result === 'string') done = o.result; }
+    };
     const timer = setTimeout(() => { child.kill(); reject(new Error('정리가 3분 안에 끝나지 않았어요.')); }, 180000);
-    child.stdout.on('data', (d) => { out += d; });
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); lines.forEach(take); });
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => { clearTimeout(timer); reject(new Error(whyFailed(e.message))); });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (code === 0 && out.trim()) resolve(out.trim());
-      else reject(new Error(whyFailed((err.trim() || out.trim()).replace(/\s+/g, ' '))));
+      take(rest);
+      const text = (done ?? part ?? '').trim() || out.trim();
+      if (code === 0 && !failed && text) resolve(text);
+      else reject(new Error(whyFailed((failed || err.trim() || out.trim()).replace(/\s+/g, ' '))));
     });
     child.stdin.on('error', () => { /* 바로 죽은 경우. 까닭은 close 에서 알린다 */ });
     child.stdin.end(prompt);
   });
 }
 
-export async function summarize(rec, cfg = loadConfig()) {
+export async function summarize(rec, cfg = loadConfig(), onProgress) {
   const { material, prompt } = buildPrompt(rec, cfg);
   if (!material) return { ok: true, text: `${headerOf(rec.day)}\n(기록된 작업이 없어요)`, by: 'none' };
-  if (cfg.summarizer === 'claude-cli') return { ok: true, text: tidy(await viaClaudeCli(prompt), rec.day), by: 'claude-cli' };
+  if (cfg.summarizer === 'claude-cli') return { ok: true, text: tidy(await viaClaudeCli(prompt, onProgress), rec.day), by: 'claude-cli' };
   // session: 정리는 "말을 건 그 AI 세션"이 한다. 여기서는 넘길 글만 만든다.
   return { ok: false, needsSession: true, prompt };
 }

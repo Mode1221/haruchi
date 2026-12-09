@@ -12,19 +12,23 @@ import { collectGit } from './git.mjs';
 import { collectBrowser } from './browser.mjs';
 import { collectRemote } from './remote.mjs';
 
-export async function collectDay(day, cfg = loadConfig()) {
+// onStep: 지금 무엇을 하는지 알린다(화면의 진행 표시용).
+export async function collectDay(day, cfg = loadConfig(), onStep = () => {}) {
   const kept = readDay(day);
   if (kept?.trimmed) return kept; // 보관 기간이 지나 자세한 기록을 지운 날은 다시 모으지 않는다
   const { start, end } = rangeOf(day, cfg.dayStartsAt);
   const range = { start, end };
   const sources = {};
+  if (cfg.sources.claudeCode) onStep('sessions');
   const ignore = [SUMMARIZER_CWD, DATA_DIR, join(homedir(), '.worklog')]; // 정리용으로 띄운 세션은 뺀다(예전 이름 폴더 것도)
   const { found = [], ...cc } = cfg.sources.claudeCode
     ? await collectClaudeCode({ ...range, day, ignoreCwdUnder: ignore })
     : { available: false, sessions: [] };
   sources.claudeCode = cc;
   // SSH 로 접속해 Claude Code 를 쓰는 서버의 세션과 커밋. 대화 기록이 그 서버에만 남아서 따로 읽어 온다.
-  const remote = (cfg.remotes ?? []).length && (cfg.sources.claudeCode || cfg.sources.git)
+  const useRemote = (cfg.remotes ?? []).length && (cfg.sources.claudeCode || cfg.sources.git);
+  if (useRemote) onStep('remote');
+  const remote = useRemote
     ? await collectRemote({ ...range, hosts: cfg.remotes, wantSessions: cfg.sources.claudeCode, wantCommits: cfg.sources.git })
     : null;
   if (remote) {
@@ -43,7 +47,8 @@ export async function collectDay(day, cfg = loadConfig()) {
   const here = sources.claudeCode.sessions.filter((s) => !s.host); // 서버에서 한 세션의 폴더는 이 컴퓨터에 없다
   const touched = here.flatMap((s) => s.files.map((f) => dirname(f)));
   const dirs = [...new Set([...here.map((s) => s.cwd).filter(Boolean), ...touched, ...(cfg.git.extraRepos ?? [])])];
-  sources.git = cfg.sources.git ? collectGit({ ...range, dirs }) : { available: false, commits: [] };
+  if (cfg.sources.git) onStep('git');
+  sources.git = cfg.sources.git ? await collectGit({ ...range, dirs }) : { available: false, commits: [] };
   if (cfg.sources.git) {
     // 이번에 읽어 온 서버의 커밋을 더하고, 읽지 못한 서버의 커밋은 전에 모아 둔 것을 둔다.
     const ok = new Set((remote?.hosts ?? []).filter((h) => h.ok).map((h) => h.host));
@@ -51,6 +56,7 @@ export async function collectDay(day, cfg = loadConfig()) {
     const more = [...(remote?.commits ?? []), ...before];
     if (more.length) { sources.git.available = true; sources.git.commits = [...sources.git.commits, ...more].sort((a, b) => a.t - b.t); }
   }
+  if (cfg.sources.browser) onStep('browser');
   sources.browser = cfg.sources.browser
     ? await collectBrowser({ ...range, accounts: cfg.browser.accounts ?? [], profileIds: cfg.browser.profiles ?? [], excludeDomains: cfg.browser.excludeDomains })
     : { available: false, searches: [], pages: [], profiles: [] };
