@@ -159,10 +159,24 @@
   .stt.done { background:var(--accent-soft); color:var(--accent); }
   .stt.open { background:var(--warn-soft); color:var(--warn); }
   .chip.open { background:var(--warn-soft); color:var(--warn); }
+  .stt.warn { background:var(--warn-soft); color:var(--warn); }
+  .chk { display:flex; gap:8px; align-items:flex-start; width:100%; border:1px solid var(--line); border-radius:10px; background:#fff; padding:7px 10px; margin-top:5px; cursor:pointer; text-align:left; font:inherit; color:inherit; }
+  .chk:hover { border-color:#cfcabf; }
+  .chk::before { content:""; flex:none; width:7px; height:7px; border-radius:50%; margin-top:6px; background:var(--warn); }
+  .chk.s1::before { background:#cfcabf; }
+  .chk div { flex:1; min-width:0; }
+  .chk small, .ck small { display:block; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .said { color:var(--muted); font-size:12px; margin:6px 2px 0; }
+  .more { border:0; background:none; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; padding:6px 2px 0; }
+  .cks { margin:0 0 8px; }
+  .ck { padding:6px 10px; border-radius:10px; background:var(--warn-soft); color:var(--warn); margin-top:4px; }
+  .ck.s1 { background:#f6f4ef; color:var(--text); }
+  .ck small { white-space:normal; word-break:break-all; }
   .card.hit { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); }
   .webline { color:var(--muted); font-size:12px; padding-top:6px; overflow-wrap:anywhere; }
   .cell .ch { display:flex; justify-content:space-between; align-items:baseline; gap:4px; }
   .cell .tm { color:var(--muted); font-size:11px; white-space:nowrap; }
+  .cell .tm.must { color:var(--warn); }
   .cell .tm.open::after { content:""; display:inline-block; width:6px; height:6px; margin-left:4px; border-radius:50%; background:var(--warn); vertical-align:1px; }
   .carry { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:8px 10px; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .carry[hidden] { display:none; }
@@ -361,7 +375,7 @@ async function loadMonth() {
     const day = st.ym + '-' + pad(d);
     const info = st.month.days[day];
     const cell = el('div', { class: 'cell' + (day === st.month.today ? ' today' : '') + (day === st.sel ? ' sel' : ''), onclick: () => select(day) }, el('div', { class: 'ch' }, el('span', { class: 'n' }, d),
-      info?.minutes ? el('span', { class: 'tm' + (info.open ? ' open' : ''), title: '일한 시간' + (info.open ? ' · 커밋 전인 작업 ' + info.open + '개' : '') }, span(info.minutes)) : null));
+      info?.minutes ? el('span', { class: 'tm' + (info.open ? ' open' : '') + (info.must ? ' must' : ''), title: '일한 시간' + (info.open ? ' · 커밋 전인 작업 ' + info.open + '개' : '') + (info.must ? ' · 확인할 것 ' + info.must + '개' : '') }, span(info.minutes)) : null));
     if (info?.summary) {
       const list = items(info.summary);
       cell.append(el('ol', {}, list.slice(0, 4).map((t) => el('li', { title: t }, t))));
@@ -413,7 +427,7 @@ $('#dayClose').onclick = () => dayDlg.close();
 dayDlg.addEventListener('click', (e) => { if (e.target === dayDlg && !st.editing) dayDlg.close(); }); // 바깥 어두운 곳을 누르면 닫는다(고치는 중에는 글이 날아가지 않게 그대로 둔다)
 $('#sideClose').onclick = () => { st.side = ''; st.filter = ''; renderSide(); };
 $('#sideFind').oninput = (e) => { st.filter = e.target.value; renderSide(); };
-dayDlg.addEventListener('close', () => { st.sel = ''; st.job = null; st.pending = null; st.editing = false; st.side = ''; st.filter = ''; st.task = ''; dayDlg.classList.remove('wide'); document.querySelector('.cell.sel')?.classList.remove('sel'); });
+dayDlg.addEventListener('close', () => { st.sel = ''; st.job = null; st.pending = null; st.editing = false; st.side = ''; st.filter = ''; st.task = ''; st.ckAll = false; dayDlg.classList.remove('wide'); document.querySelector('.cell.sel')?.classList.remove('sel'); });
 
 // 진행 표시. 버튼이 있던 자리에 지금 하는 일, 몇 번째 단계인지, 걸린 시간을 보여 준다.
 const STEP = { wait: '앞선 작업이 끝나기를 기다리는 중', sessions: 'AI 세션 기록을 읽는 중', remote: '서버에서 기록을 가져오는 중', git: '커밋을 찾는 중', browser: '브라우저 기록을 읽는 중', send: 'AI가 기록을 읽는 중', write: '정리본을 쓰는 중' };
@@ -546,12 +560,25 @@ function renderMain() {
   // 줄을 누르면 창이 오른쪽으로 넓어지며 그 기록이 펼쳐진다. 한 번 더 누르면 접힌다.
   const row = (k, name, more) => el('button', { class: 'src', 'data-k': k, onclick: () => { st.side = st.side === k ? '' : k; st.filter = ''; renderSide(); } },
     el('b', {}, name), el('span', {}, more), el('i', {}, '›'));
+  // 확인할 것: 세션이 실제로 돌린 명령과 AI의 말을 맞춰 보고, 사람이 한 번 볼 것만 추린다.
+  const rv = st.work?.review;
+  const cks = tasksAll().flatMap((t) => (t.checks || []).map((c) => ({ ...c, task: t }))).sort((a, b) => b.sev - a.sev || a.t - b.t);
+  if (cks.length || rv?.claims) {
+    p.append(el('div', { class: 'sec' }, cks.length ? ['확인할 것' + (rv.must ? ' ' + rv.must + '개' : ''), rv.look && '참고 ' + rv.look + '개'].filter(Boolean).join(' · ') : '확인할 것 없음'));
+    const shown = st.ckAll ? cks : cks.slice(0, 5);
+    for (const c of shown) p.append(el('button', { class: 'chk s' + c.sev, title: '이 작업의 기록 보기', onclick: () => openTask(c.task) },
+      el('div', {}, c.text, el('small', {}, [c.task.project, hhmm(c.t), c.note].filter(Boolean).join(' · ')))));
+    if (cks.length > shown.length) p.append(el('button', { class: 'more', onclick: () => { st.ckAll = true; renderMain(); } }, '나머지 ' + (cks.length - shown.length) + '개 보기'));
+    if (rv.claims) p.append(el('p', { class: 'said' }, rv.backed === rv.claims
+      ? 'AI가 시험 통과, 푸시, 배포를 끝냈다고 한 말 ' + rv.claims + '건이 모두 실행 기록과 맞아요.'
+      : 'AI가 시험 통과, 푸시, 배포를 끝냈다고 한 말 ' + rv.claims + '건 중 ' + rv.backed + '건이 실행 기록과 맞아요.'));
+  }
   const projs = projectsOf(rec);
   if (projs.length) p.append(el('div', { class: 'sec' }, '프로젝트' + (st.work?.minutes ? ' · 일한 시간 ' + span(st.work.minutes) : '')));
   for (const pr of projs) {
     const w = pr.work;
     p.append(row(pr.key, pr.name, (w
-      ? [w.minutes && span(w.minutes), '작업 ' + w.tasks + '개', w.commits && '커밋 ' + w.commits + '건', w.open && '커밋 전 ' + w.open + '개']
+      ? [w.minutes && span(w.minutes), '작업 ' + w.tasks + '개', w.commits && '커밋 ' + w.commits + '건', w.open && '커밋 전 ' + w.open + '개', w.must && '확인 ' + w.must + '개']
       : [pr.sessions.length && '세션 ' + pr.sessions.length + '개 · 요청 ' + promptsOf(pr.sessions) + '번', pr.commits.length && '커밋 ' + pr.commits.length + '건']).filter(Boolean).join(' · ')));
   }
   if (qs.length || pg.length) p.append(el('div', { class: 'sec' }, '브라우저'));
@@ -640,12 +667,14 @@ const VIEW = {
       if (toks.length && !hitAll([t.title, ...t.commits.map((c) => c.subject), ...said.map((p) => p.text + ' ' + (p.answer || '')), ...t.files].join('\n'), toks)) return null;
       const meta = [hhmm(t.start) + '~' + hhmm(t.end), t.minutes && span(t.minutes), t.prompts && '요청 ' + t.prompts + '번', t.commits.length && '커밋 ' + t.commits.length + '건', t.nfiles && '바꾼 파일 ' + t.nfiles + '개', t.host && '서버 ' + t.host].filter(Boolean).join(' · ');
       const open = new Set(t.open);
+      const must = (t.checks || []).filter((c) => c.sev === 2).length;
       const web = [...t.searches.map((q) => '"' + q + '"'), ...t.hosts.map((h) => h.host + ' ' + h.n + '번')];
       return el('details', { class: 'card' + (st.task === t.id ? ' hit' : ''), 'data-task': t.id, open: st.task === t.id || !!toks.length },
         el('summary', {},
-          el('div', { class: 'ti' }, el('span', { class: 'car' }, '▸'), el('span', { class: 'stt ' + t.status }, STT[t.status]), el('span', {}, hl(t.title || '(제목 없음)', toks))),
+          el('div', { class: 'ti' }, el('span', { class: 'car' }, '▸'), el('span', { class: 'stt ' + t.status }, STT[t.status]), must ? el('span', { class: 'stt warn' }, '확인 ' + must) : null, el('span', {}, hl(t.title || '(제목 없음)', toks))),
           el('div', { class: 'me' }, meta)),
         el('div', { class: 'cbody' },
+          (t.checks || []).length ? el('div', { class: 'cks' }, t.checks.map((c) => el('div', { class: 'ck s' + c.sev }, c.text, c.note ? el('small', {}, c.note) : null))) : null,
           said.slice(0, 200).map((p) => exRow(p, toks)),
           t.commits.map((c) => el('div', { class: 'li', style: 'padding-top:6px' }, el('span', { class: 't' }, hhmm(c.t)),
             el('div', {}, hl(c.subject, toks), el('small', { title: HOW[c.how] ? '이 작업에 이은 근거: ' + HOW[c.how] : '' }, ' ' + c.hash + ' · 파일 ' + c.files + '개 · +' + c.added + ' -' + c.removed)))),

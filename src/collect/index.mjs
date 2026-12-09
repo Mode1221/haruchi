@@ -61,7 +61,7 @@ export async function collectDay(day, cfg = loadConfig(), onStep = () => {}) {
     ? await collectBrowser({ ...range, accounts: cfg.browser.accounts ?? [], profileIds: cfg.browser.profiles ?? [], excludeDomains: cfg.browser.excludeDomains })
     : { available: false, searches: [], pages: [], profiles: [] };
   const prev = readDay(day);
-  const rec = redactDeep(tagProjects({ v: 2, day, worker: cfg.worker, range: { start: start.getTime(), end: end.getTime() }, collectedAt: Date.now(), sources }));
+  const rec = redactDeep(tagProjects({ v: 3, day, worker: cfg.worker, range: { start: start.getTime(), end: end.getTime() }, collectedAt: Date.now(), sources }));
   if (prev?.summary) rec.summary = prev.summary; // 다시 모아도 정리본은 남긴다
   if (prev?.summaryError) rec.summaryError = prev.summaryError;
   writeDay(rec);

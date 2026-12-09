@@ -133,7 +133,7 @@ export function serve(cfg0 = loadConfig()) {
         const ym = url.searchParams.get('ym') ?? '';
         if (!/^\d{4}-\d{2}$/.test(ym)) return json(res, 400, { error: 'bad month' });
         const days = {};
-        for (const d of listDays(ym)) { const rec = readDay(d); if (rec) { const w = workOf(d, rec); days[d] = { counts: countsOf(rec), minutes: w.minutes, open: w.open, summary: rec.summary?.text ?? null, failed: !!rec.summaryError, collectedAt: rec.collectedAt }; } }
+        for (const d of listDays(ym)) { const rec = readDay(d); if (rec) { const w = workOf(d, rec); days[d] = { counts: countsOf(rec), minutes: w.minutes, open: w.open, must: w.review?.must ?? 0, summary: rec.summary?.text ?? null, failed: !!rec.summaryError, collectedAt: rec.collectedAt }; } }
         return json(res, 200, { today: today(cfg.dayStartsAt), worker: cfg.worker, version: VERSION, days });
       }
       if (req.method === 'GET' && url.pathname === '/api/day') {
@@ -199,8 +199,8 @@ export function serve(cfg0 = loadConfig()) {
         trimOlderThan(cfg.keepDays, day);
         for (const d of backDays(cfg, 7)) {
           let rec = readDay(d);
-          // 없는 날은 모으고, 작업 단위로 묶기 전에 모은 날은 한 번 다시 모은다(지시마다 고친 파일과 일한 시간이 그때부터 남는다).
-          if (!rec || (!rec.trimmed && (rec.v ?? 1) < 2)) rec = await queue(() => collectDay(d, cfg));
+          // 없는 날은 모으고, 예전 방식으로 모은 날은 한 번 다시 모은다(지시마다 고친 파일, 일한 시간, 돌린 명령과 결과가 새 방식부터 남는다).
+          if (!rec || (!rec.trimmed && (rec.v ?? 1) < 3)) rec = await queue(() => collectDay(d, cfg));
           if (auto(cfg) && !rec.summary && !rec.summaryError && !rec.trimmed && hasMaterial(rec)) { try { await doSummarize(d, cfg); } catch { /* 까닭은 그날 기록에 남는다 */ } }
         }
         pruneCache(backDays(cfg, 1)[0]); // 모으기용 임시 파일은 어제와 오늘 것만 남긴다

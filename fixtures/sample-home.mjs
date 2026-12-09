@@ -146,6 +146,13 @@ function dayRecord(day, chunks, { summarized, worker }) {
       const e = t + int(4, 11) * 60e3;
       const f = [...new Set([k % rel.length, (k + 1) % rel.length])].slice(0, int(1, 2));
       const ask = { t, e, w: [[t, e]], f, text: `${line}해 줘`, answer: `${line} 작업을 마쳤어요. 파일 ${f.length}개를 바꿨고 기존 시험은 모두 통과해요.` };
+      // 돌린 명령(x)과 끝났다고 한 말(q). 대부분은 말과 기록이 맞고, 몇 개는 사람이 볼 것으로 남는다.
+      const ran = e - 70e3;
+      const said = '파일 ' + f.length + '개를 바꿨고 기존 시험은 모두 통과해요.';
+      if (i === 1 && k === 0) ask.q = [['t', e, said, 0, 0, t + 60e3]]; // 시험을 돌리지 않고 통과했다고 답했다
+      else if (i === 0 && k === 1) { ask.x = [['t', 1, t + 90e3]]; ask.q = [['t', e, said, t + 90e3, 1, e - 40e3]]; } // 통과 뒤에 또 고쳤다
+      else { ask.x = [['t', 1, ran]]; ask.q = [['t', e, said, ran, 1, ran - 30e3]]; }
+      if (i === 2 && k === 0) ask.x = [...(ask.x ?? []), ['x', 1, t + 120e3, 'git checkout -- ' + rel[f[0]]]]; // 고친 것을 되돌렸다
       prompts.push(ask);
       const extra = int(0, 2);
       for (let j = 0; j < extra; j++) { const ft = tm(base + (j + 1) * 0.8 / c.lines.length / (extra + 1)); prompts.push({ t: ft, e: ft + int(40, 150) * 1000, text: follow.pop(), answer: '확인했어요. 문제없이 끝났어요.' }); }
@@ -169,7 +176,7 @@ function dayRecord(day, chunks, { summarized, worker }) {
   const byT = (a, b) => a.t - b.t;
   const start = new Date(y, m - 1, d, 5).getTime();
   const rec = {
-    v: 2, day, worker, range: { start, end: start + 24 * 3600e3 }, collectedAt: at(18, 35),
+    v: 3, day, worker, range: { start, end: start + 24 * 3600e3 }, collectedAt: at(18, 35),
     sources: {
       claudeCode: { available: true, sessions },
       git: { available: true, repos: new Set(chunks.map((c) => c.key)).size, commits: commits.sort(byT), tops: [...new Set(chunks.map((c) => `c:/work/${c.key}`))], dirty: { at: at(18, 35), files: dirty, dirs: [] } },

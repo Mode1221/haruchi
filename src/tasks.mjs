@@ -5,6 +5,7 @@
 //  - 일한 시간은 지시한 때부터 답이 끝난 때까지를 잇대어 센다. 타이머를 누르지 않는다.
 import { repoOf } from './collect/git.mjs';
 import { tagProjects } from './project.mjs';
+import { checksOf } from './checks.mjs';
 
 export const GAP = 30 * 60e3;   // 이만큼 쉬었으면 다른 작업으로 본다
 export const BRIDGE = 5 * 60e3; // 답이 끝나고 이 안에 다음 지시가 오면 계속 일한 것으로 센다
@@ -184,6 +185,7 @@ export function buildTasks(rec, { where } = {}) {
   const isDirty = (nf) => !dirty || dirtyFiles.has(nf) || dirtyDirs.some((d) => nf.startsWith(d));
 
   const tasks = [];
+  const said = { claims: 0, backed: 0, unknown: 0 };
   for (const g of groups.values()) {
     const turns = g.turns.sort((a, b) => a.t - b.t);
     const edits = turns.filter((T) => T.files.length);
@@ -205,6 +207,8 @@ export function buildTasks(rec, { where } = {}) {
     const spans = turns.flatMap((T) => T.spans);
     const times = [...turns.map((T) => T.t), ...g.commits.map((c) => c.t)];
     const ends = [...turns.map((T) => T.end), ...g.commits.map((c) => c.t)];
+    const ck = checksOf({ turns, commits: g.commits, files });
+    said.claims += ck.claims; said.backed += ck.backed; said.unknown += ck.unknown;
     const ids = [...g.commits.map((c) => c.hash.slice(0, 7) || 'c' + b36(c.t)), ...(edits.length ? edits : turns.slice(0, 1)).slice(0, 30).map((T) => (kind === 't' ? 't' : 'u') + b36(T.t))];
     tasks.push({
       id: ids[0], aliases: [...new Set(ids)], status,
@@ -215,7 +219,7 @@ export function buildTasks(rec, { where } = {}) {
       prompts: turns.length,
       sessions: [...bySession.entries()].map(([id, i]) => ({ id, i })),
       commits: g.commits.map((c) => ({ hash: c.hash, t: c.t, subject: c.subject, repo: c.repo, files: c.files, added: c.added, removed: c.removed, how: c.how })),
-      files: files.slice(0, 40), nfiles: files.length, open: open.slice(0, 20),
+      files: files.slice(0, 40), nfiles: files.length, open: open.slice(0, 20), checks: ck.items,
       searches: [], hosts: [], visits: 0,
     });
   }
@@ -256,7 +260,7 @@ export function buildTasks(rec, { where } = {}) {
       id, aliases: [id], status: 'web', project: '웹', host: '',
       title: main.length ? clip(`${main[0].host}${titles.get(main[0].host) ? ' · ' + titles.get(main[0].host) : ''}`, 80) : '웹 검색',
       start: part[0].t, end: part.at(-1).t, minutes: minutesOf(spans), spans,
-      prompts: 0, sessions: [], commits: [], files: [], nfiles: 0, open: [],
+      prompts: 0, sessions: [], commits: [], files: [], nfiles: 0, open: [], checks: [],
       searches: [...new Set(part.filter((v) => v.q).map((v) => v.q))].slice(0, 8), hosts: main, visits: part.length,
     });
   }
@@ -265,14 +269,18 @@ export function buildTasks(rec, { where } = {}) {
   // 5) 프로젝트별, 하루 전체 시간. 세션 둘을 같이 돌린 시간은 한 번만 센다.
   const by = new Map();
   for (const t of tasks) {
-    const p = by.get(t.project) ?? { name: t.project, spans: [], tasks: 0, open: 0, commits: 0 };
+    const p = by.get(t.project) ?? { name: t.project, spans: [], tasks: 0, open: 0, commits: 0, must: 0 };
     p.spans.push(...t.spans); p.tasks++; p.commits += t.commits.length; if (t.status === 'open') p.open++;
+    p.must += t.checks.filter((c) => c.sev === 2).length;
     by.set(t.project, p);
   }
   const projects = [...by.values()].map(({ spans, ...p }) => ({ ...p, minutes: minutesOf(spans) })).sort((a, b) => b.minutes - a.minutes || b.tasks - a.tasks);
   const minutes = minutesOf(tasks.flatMap((t) => t.spans));
   for (const t of tasks) delete t.spans;
-  return { tasks, projects, minutes, open: tasks.filter((t) => t.status === 'open').length, links };
+  const all = tasks.flatMap((t) => t.checks);
+  // review: 꼭 확인할 것, 살펴볼 것, 그리고 AI 가 끝났다고 한 말 가운데 기록으로 확인된 것
+  const review = { must: all.filter((c) => c.sev === 2).length, look: all.filter((c) => c.sev === 1).length, ...said };
+  return { tasks, projects, minutes, open: tasks.filter((t) => t.status === 'open').length, links, review };
 }
 
 // 커밋을 지시에 잇는 계산이 얼마나 맞는지 잰다.
@@ -295,7 +303,7 @@ export function measure(rec) {
 
 // 저장된 하루 기록에서 작업을 만든다. 예전에 모은 날에도 프로젝트 표시를 붙이고 계산한다.
 export function tasksOf(rec, opts) {
-  if (!rec?.sources || rec.trimmed) return { tasks: [], projects: [], minutes: 0, open: 0, links: {} };
+  if (!rec?.sources || rec.trimmed) return { tasks: [], projects: [], minutes: 0, open: 0, links: {}, review: { must: 0, look: 0, claims: 0, backed: 0, unknown: 0 } };
   return buildTasks(tagProjects(rec), opts);
 }
 

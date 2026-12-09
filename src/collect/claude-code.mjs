@@ -7,12 +7,13 @@ import { homedir } from 'node:os';
 import { ensureDirs } from '../config.mjs';
 import { redact } from '../redact.mjs';
 import { cacheOf } from '../store.mjs';
+import { actsOf, claimsOf, isCode, outcome, skipsTest } from './acts.mjs';
 
 const ROOT = process.env.CLAUDE_CONFIG_DIR
   ? join(process.env.CLAUDE_CONFIG_DIR, 'projects')
   : join(homedir(), '.claude', 'projects');
 
-const CACHE_VERSION = 3;
+const CACHE_VERSION = 4;
 // git commit 을 돌린 명령의 결과에 찍힌 16진수 낱말("[main 1a2b3c4] 제목", "6909efe..78f1793", rev-parse 가 찍은 번호).
 // 그날 커밋 번호와 앞자리가 맞는 것만 나중에 쓰므로, 여기서는 후보를 모아 두기만 한다.
 const HEX = /\b[0-9a-f]{7,40}\b/g;
@@ -53,10 +54,11 @@ export function utcDates(start, end, asText = false) {
 
 export const blank = (file) => ({
   id: basename(file, '.jsonl'), title: '', cwd: '', branch: '', entry: '',
-  first: 0, last: 0, prompts: [], files: [], commits: 0, tools: 0, models: [], seen: [], cur: -1, pend: [],
+  first: 0, last: 0, prompts: [], files: [], commits: 0, tools: 0, models: [], seen: [], cur: -1, pend: [], z: {},
 });
 // 지시 하나에 붙는 것: e 그 지시로 일한 마지막 시각, f 그때 고친 파일(세션 files 의 순번),
-// w 그 지시로 일한 구간들([시작, 끝]), c git commit 을 돌린 때([시작, 끝]), h 그 결과에 찍힌 커밋 번호 후보.
+// w 그 지시로 일한 구간들([시작, 끝]), c git commit 을 돌린 때([시작, 끝]), h 그 결과에 찍힌 커밋 번호 후보,
+// x 돌린 명령과 결과(시험, 푸시, 배포, 되돌릴 수 없는 명령 등), q 끝난 일로 말한 것, g 다른 에이전트에게 맡겼는지.
 
 const META = Buffer.from('{"type":"');
 const TITLE = Buffer.from('{"type":"custom-title"');
@@ -74,6 +76,9 @@ function work(p, t) {
   if (t - last[1] <= IDLE) last[1] = t;
   else if (w.length < 30) w.push([t, t]);
 }
+
+// 그 지시로 돌린 명령과 결과를 남긴다: [종류, 성공 1/실패 0, 시각, 덧붙일 것]. 종류는 acts.mjs 에 적혀 있다.
+const act = (p, ev) => { if ((p.x ??= []).length < 60) p.x.push(ev); };
 
 // 줄 하나를 상태에 반영한다. 줄은 아직 바이트 그대로다.
 export function feed(s, buf, startMs, endMs, needles) {
@@ -123,10 +128,15 @@ export function feed(s, buf, startMs, endMs, needles) {
         s.pend = s.pend.filter((x) => x !== ran);
         if (s.cur < 0) continue;
         const p = s.prompts[s.cur];
-        if ((p.c ??= []).length < 40) p.c.push([ran.t, t]);
-        for (const m of textOf(b.content).slice(0, 20000).matchAll(HEX)) {
-          const h = m[0].slice(0, 12);
-          if (/[a-f]/.test(h) && /\d/.test(h) && (p.h ??= []).length < 40 && !p.h.includes(h)) p.h.push(h);
+        const all = textOf(b.content);
+        const text = all.length > 20000 ? all.slice(0, 4000) + '\n' + all.slice(-16000) : all; // 시험 결과는 끝에 찍힌다
+        for (const a of ran.acts ?? [{ k: 'c' }]) {
+          if (a.k !== 'c') { const ok = outcome(a.k, !!b.is_error, text); act(p, [a.k, ok, t, ...(a.s ? [a.s] : [])]); (s.z ??= {})[a.k] = [t, ok]; continue; }
+          if ((p.c ??= []).length < 40) p.c.push([ran.t, t]);
+          for (const m of text.matchAll(HEX)) {
+            const h = m[0].slice(0, 12);
+            if (/[a-f]/.test(h) && /\d/.test(h) && (p.h ??= []).length < 40 && !p.h.includes(h)) p.h.push(h);
+          }
         }
       }
     }
@@ -138,19 +148,34 @@ export function feed(s, buf, startMs, endMs, needles) {
   if (o.message?.model && !s.models.includes(o.message.model)) s.models.push(o.message.model);
   if (s.cur >= 0) work(s.prompts[s.cur], t);
   for (const b of o.message?.content ?? []) {
-    if (b?.type === 'text' && b.text?.trim() && s.cur >= 0) s.prompts[s.cur].answer = redact(clip(b.text.trim(), 700));
+    if (b?.type === 'text' && b.text?.trim() && s.cur >= 0) {
+      const p = s.prompts[s.cur];
+      p.answer = redact(clip(b.text.trim(), 700));
+      // 끝난 일로 말한 것을, 그때까지 이 세션이 돌린 명령과 함께 적어 둔다: [종류, 말한 때, 그 말, 그 명령을 마지막으로 돌린 때, 그 결과, 마지막으로 코드를 고친 때]
+      for (const c of claimsOf(b.text)) { const ev = s.z?.[c.k]; if ((p.q ??= []).length < 12) p.q.push([c.k, t, c.s, ev?.[0] ?? 0, ev?.[1] ?? 0, s.z?.e ?? 0]); }
+    }
     else if (b?.type === 'tool_use') {
       s.tools++;
       const inp = b.input ?? {};
       if (EDIT_TOOLS.has(b.name) && typeof inp.file_path === 'string') {
         let i = s.files.indexOf(inp.file_path);
         if (i < 0) i = s.files.push(inp.file_path) - 1;
-        if (s.cur >= 0) { const p = s.prompts[s.cur]; if (!(p.f ??= []).includes(i)) p.f.push(i); }
+        if (s.cur >= 0) {
+          const p = s.prompts[s.cur];
+          if (!(p.f ??= []).includes(i)) p.f.push(i);
+          if (isCode(inp.file_path)) (s.z ??= {}).e = t;
+          // 시험을 건너뛰게 고쳤는지. 고치기 전과 뒤를 둘 다 아는 도구에서만 본다.
+          const pairs = Array.isArray(inp.edits) ? inp.edits : [inp];
+          if (pairs.some((e) => typeof e?.new_string === 'string' && skipsTest(e.old_string, e.new_string))) act(p, ['s', 1, t, i]);
+        }
       }
-      if ((b.name === 'Bash' || b.name === 'PowerShell') && /\bgit\b[^\n|;&]*\bcommit\b/.test(inp.command ?? '')) {
-        s.commits++;
-        if (b.id) (s.pend ??= []).push({ id: b.id, t });
+      if (b.name === 'Bash' || b.name === 'PowerShell') {
+        const acts = actsOf(inp.command);
+        if (acts.some((a) => a.k === 'c')) s.commits++;
+        if (b.id && acts.length) (s.pend ??= []).push({ id: b.id, t, acts });
       }
+      // 일을 다른 에이전트에게 맡긴 지시. 그 에이전트가 돌린 명령은 이 기록에 없어서, 말과 기록을 맞춰 볼 수 없다.
+      if ((b.name === 'Agent' || b.name === 'Task' || b.name === 'Workflow') && s.cur >= 0) s.prompts[s.cur].g = 1;
     }
   }
 }
@@ -189,7 +214,10 @@ export function settle(states, ignore = []) {
     if (!prev) { byId.set(s.id, s); continue; }
     const later = s.last >= prev.last ? s : prev;
     const files = [...new Set([...prev.files, ...s.files])];
-    for (const p of s.prompts) if (p.f) p.f = p.f.map((i) => files.indexOf(s.files[i])).filter((i) => i >= 0); // 순번을 합친 목록의 순번으로
+    for (const p of s.prompts) { // 순번을 합친 목록의 순번으로
+      if (p.f) p.f = p.f.map((i) => files.indexOf(s.files[i])).filter((i) => i >= 0);
+      for (const e of p.x ?? []) if (e[0] === 's') e[3] = files.indexOf(s.files[e[3]]);
+    }
     prev.prompts.push(...s.prompts);
     prev.files = files;
     prev.models = [...new Set([...prev.models, ...s.models])];
@@ -211,7 +239,7 @@ export function settle(states, ignore = []) {
     const had = s.prompts.length;
     s.prompts = s.prompts.filter((p) => !dup(p)).sort((a, b) => a.t - b.t);
     if (had && !s.prompts.length) continue;
-    const { seen, cur, pend, ...rest } = s;
+    const { seen, cur, pend, z, ...rest } = s;
     sessions.push(rest);
   }
   return sessions;

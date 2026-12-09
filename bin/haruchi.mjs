@@ -8,6 +8,7 @@
 //   serve                   캘린더를 이 창에서 띄우기 (http://127.0.0.1:4747)
 //   collect [날짜]          그날 기록을 모아 저장
 //   tasks [날짜]            그날 기록을 작업 단위로 묶어 출력
+//   checks [날짜]           그날 작업에서 사람이 볼 것 추리기(AI의 말과 실행 기록 맞춰 보기)
 //   accuracy                커밋을 세션에 잇는 계산의 정확도를 모아 둔 날 전체로 재기
 //   material [날짜]         AI에게 넘길 추린 기록을 출력
 //   summarize [날짜]        설정한 AI로 정리해서 저장하고 출력
@@ -80,6 +81,19 @@ try {
       say(`${day}: 작업 ${w.tasks.length}개, 일한 시간 ${span(w.minutes)}${w.open ? `, 커밋 전 ${w.open}개` : ''}`);
       for (const p of w.projects) say(`  ${p.name}: ${span(p.minutes)}, 작업 ${p.tasks}개, 커밋 ${p.commits}건`);
       for (const t of w.tasks) say(`${hhmm(t.start)}~${hhmm(t.end)} ${String(t.minutes).padStart(4)}분  ${STATUS[t.status]}  [${t.project}] ${t.title}`);
+      break;
+    }
+    case 'checks': {
+      // 그날 작업에서 사람이 한 번 볼 것을 추린다: AI의 말과 실행 기록이 다른 것, 되돌릴 수 없는 명령, 건너뛴 시험.
+      const { collectDay } = await import('../src/collect/index.mjs');
+      const { tasksOf } = await import('../src/tasks.mjs');
+      const { hhmm } = await import('../src/day.mjs');
+      const day = dayArg();
+      const w = tasksOf(await collectDay(day, cfg));
+      const r = w.review;
+      say(`${day}: 확인할 것 ${r.must}개, 참고 ${r.look}개`);
+      if (r.claims) say(`AI가 시험 통과, 푸시, 배포를 끝냈다고 한 말 ${r.claims}건 중 ${r.backed}건이 실행 기록과 맞아요.`);
+      for (const t of w.tasks) for (const c of t.checks) say(`${hhmm(c.t)}  ${c.sev === 2 ? '확인' : '참고'}  [${t.project}] ${c.text}${c.note ? `  (${c.note})` : ''}`);
       break;
     }
     case 'accuracy': {
