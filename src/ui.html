@@ -106,6 +106,10 @@
   .sum { white-space:pre-wrap; background:#faf9f6; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:0 0 8px; font:inherit; }
   .row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
   .hint { color:var(--muted); margin:0 0 10px; }
+  .f .rhosts { grid-column:2; margin-top:-4px; }
+  .rhosts p { margin:4px 0 0; color:var(--muted); font-size:12.5px; overflow-wrap:anywhere; }
+  .rhosts p.bad { color:var(--warn); }
+  .rhosts:empty { display:none; }
   .note { background:var(--warn-soft); color:var(--warn); border-radius:12px; padding:10px 12px; margin-bottom:10px; }
   .note textarea { width:100%; min-height:110px; margin:8px 0 6px; border:1px solid var(--line); border-radius:10px; padding:8px; background:#fff; color:var(--text); resize:vertical; }
   .chips { display:flex; flex-wrap:wrap; gap:4px; padding-top:6px; }
@@ -206,6 +210,11 @@
     <small>브라우저에 로그인한 계정이에요(크롬은 구글 계정). 체크한 계정의 방문 기록만 모아요.</small>
     <label for="sEx">제외할 사이트</label><textarea id="sEx" rows="2" placeholder="한 줄에 하나씩. 예: youtube.com"></textarea>
     <small>여기 적은 사이트는 기록하지 않아요.</small>
+    <h3>원격 서버</h3>
+    <div class="lab"><label for="sRemotes">SSH 호스트</label><button type="button" class="del" id="sRemoteCheck">접속 확인</button></div>
+    <textarea id="sRemotes" rows="2" spellcheck="false" placeholder="한 줄에 하나씩. 예: my-server 또는 user@example.com"></textarea>
+    <small>SSH로 접속한 서버에서 Claude Code를 쓴다면, 그 서버의 대화 기록과 커밋도 가져와요. 비밀번호 없이 키로 접속되는 서버만 되고, 서버에는 아무것도 설치하거나 쓰지 않아요. 포트나 키가 따로 있으면 ~/.ssh/config에 등록한 이름을 적어 주세요.</small>
+    <div class="rhosts" id="sRemoteOut"></div>
     <h3>보관</h3>
     <label for="sKeep">원본 보관 기간</label>
     <select id="sKeep">
@@ -401,6 +410,8 @@ function renderMain() {
     p.append(el('p', { class: 'hint' }, '기록은 모였고 아직 정리하지 않았어요.'));
     p.append(el('div', { class: 'row' }, el('button', { class: 'btn pri', onclick: summarize }, '정리하기'), el('button', { class: 'btn', onclick: collect }, '기록 다시 모으기')));
   }
+  const down = gone ? [] : (rec.sources?.remote?.hosts || []).filter((h) => !h.ok);
+  if (down.length) p.append(el('div', { class: 'note' }, '기록을 가져오지 못한 서버가 있어요. ', down.map((h) => h.host + ': ' + h.error).join(' ')));
   if (rec.summaryError) p.append(el('div', { class: 'note' }, hhmm(rec.summaryError.at) + '에 정리하지 못했어요. ' + rec.summaryError.message));
   if (st.pending) {
     const ta = el('textarea', { placeholder: 'AI가 써 준 정리본을 여기에 붙여 넣으세요.' });
@@ -488,7 +499,7 @@ const VIEW = {
       if (toks.length && !exs.length && !files.length && !titleHit) return null;
       const shown = toks.length && !exs.length ? (titleHit ? s.prompts : []) : exs; // 제목만 맞으면 시킨 말은 다 보여 준다
       const dir = baseOf(s.cwd); // 프로젝트 이름과 같거나 뜻 없는 임시 폴더 이름이면 되풀이하지 않는다
-      const meta = [dir !== s.project && !/^scratch-\d{4}-\d{2}-\d{2}-/.test(dir) && dir, s.branch && s.branch !== 'HEAD' && s.branch, hhmm(s.first) + '~' + hhmm(s.last), '요청 ' + s.prompts.length + '번',
+      const meta = [s.host && '서버 ' + s.host, dir !== s.project && !/^scratch-\d{4}-\d{2}-\d{2}-/.test(dir) && dir, s.branch && s.branch !== 'HEAD' && s.branch, hhmm(s.first) + '~' + hhmm(s.last), '요청 ' + s.prompts.length + '번',
         s.files?.length && '바꾼 파일 ' + s.files.length + '개', s.commits && '커밋 ' + s.commits + '번'].filter(Boolean).join(' · ');
       const d = el('details', { class: 'card', open: toks.length ? true : (st.openS.has(s.id) || list.length === 1) },
         el('summary', {},
@@ -630,18 +641,33 @@ $('#openSet').onclick = async () => {
   $('#sWorker').value = c.worker; $('#sStart').value = c.dayStartsAt; $('#sAt').value = c.summarizeAt || '';
   $('#sAi').value = c.summarizer; $('#sDetail').value = c.detail; $('#sEx').value = (c.browser.excludeDomains || []).join('\n');
   $('#sExtra').value = c.extra || ''; $('#sKeep').value = String(c.keepDays || 0);
+  $('#sRemotes').value = (c.remotes || []).join('\n'); $('#sRemoteOut').replaceChildren();
   $('#sUsage').textContent = '';
   api('/api/usage').then((u) => { $('#sUsage').textContent = '지금 ' + u.days + '일치 기록이 ' + (u.bytes < 1048576 ? Math.max(1, Math.round(u.bytes / 1024)) + 'KB' : (u.bytes / 1048576).toFixed(1) + 'MB') + '를 쓰고 있어요.'; }).catch(() => {});
   dlg.dataset.browser = JSON.stringify(c.browser);
   await fillAccounts($('#sProfs'), $('#sProfAll'), c.browser);
   dlg.showModal();
 };
+const remotesOf = () => $('#sRemotes').value.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+$('#sRemoteCheck').onclick = async () => {
+  const hosts = remotesOf();
+  const box = $('#sRemoteOut');
+  if (!hosts.length) { box.replaceChildren(el('p', {}, '호스트를 먼저 적어 주세요.')); return; }
+  box.replaceChildren(el('p', {}, '접속해 보는 중이에요.'));
+  try {
+    const r = await api('/api/remotes', { hosts });
+    const bad = hosts.filter((h) => !r.hosts.some((x) => x.host === h));
+    box.replaceChildren(
+      ...r.hosts.map((h) => el('p', { class: h.ok ? '' : 'bad' }, el('b', {}, h.host), ' ', h.ok ? (h.files ? '접속됐어요. 대화 기록 ' + h.files + '개가 있어요.' : '접속됐지만 Claude Code 대화 기록이 없어요.') : h.error)),
+      ...bad.map((h) => el('p', { class: 'bad' }, el('b', {}, h), ' 쓸 수 없는 이름이에요. 영문, 숫자, 점, 밑줄, 붙임표, @만 돼요.')));
+  } catch (e) { box.replaceChildren(el('p', { class: 'bad' }, e.message)); }
+};
 $('#setCancel').onclick = () => dlg.close();
 $('#setSave').onclick = async () => {
   const browser = JSON.parse(dlg.dataset.browser || '{}');
   browser.excludeDomains = $('#sEx').value.split('\n').map((s) => s.trim().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter(Boolean);
   Object.assign(browser, pickedOf($('#sProfs')) || {});
-  await api('/api/config', { worker: $('#sWorker').value, dayStartsAt: Number($('#sStart').value), summarizeAt: $('#sAt').value, summarizer: $('#sAi').value, detail: $('#sDetail').value, extra: $('#sExtra').value, keepDays: Number($('#sKeep').value), browser });
+  await api('/api/config', { worker: $('#sWorker').value, dayStartsAt: Number($('#sStart').value), summarizeAt: $('#sAt').value, summarizer: $('#sAi').value, detail: $('#sDetail').value, extra: $('#sExtra').value, keepDays: Number($('#sKeep').value), browser, remotes: remotesOf() });
   dlg.close(); toast('저장했어요'); loadMonth();
 };
 

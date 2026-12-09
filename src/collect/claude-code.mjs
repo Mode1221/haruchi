@@ -36,7 +36,7 @@ export function cleanPrompt(raw) {
   return s;
 }
 
-function utcDates(start, end) {
+export function utcDates(start, end, asText = false) {
   const out = new Set();
   // 기록의 시각은 UTC 라서, 이 컴퓨터 시간대의 하루는 UTC 날짜 둘에 걸친다.
   for (let t = start.getTime(); ; t += 43200e3) {
@@ -44,10 +44,10 @@ function utcDates(start, end) {
     out.add(new Date(c).toISOString().slice(0, 10));
     if (c >= end.getTime()) break;
   }
-  return [...out].map((d) => Buffer.from(`"timestamp":"${d}`));
+  return [...out].map((d) => (asText ? `"timestamp":"${d}` : Buffer.from(`"timestamp":"${d}`)));
 }
 
-const blank = (file) => ({
+export const blank = (file) => ({
   id: basename(file, '.jsonl'), title: '', cwd: '', branch: '', entry: '',
   first: 0, last: 0, prompts: [], files: [], commits: 0, tools: 0, models: [], seen: [], cur: -1,
 });
@@ -59,7 +59,7 @@ const QUEUE = Buffer.from('{"type":"queue-operation"');
 const starts = (buf, head) => buf.length >= head.length && buf.compare(head, 0, head.length, 0, head.length) === 0;
 
 // 줄 하나를 상태에 반영한다. 줄은 아직 바이트 그대로다.
-function feed(s, buf, startMs, endMs, needles) {
+export function feed(s, buf, startMs, endMs, needles) {
   const addPrompt = (t, text) => {
     const key = text.slice(0, 200);
     if (s.seen.includes(key)) return;
@@ -110,11 +110,11 @@ function feed(s, buf, startMs, endMs, needles) {
   }
 }
 
-// from 자리부터 끝까지 읽고, 온전한 줄이 끝난 자리를 돌려준다(쓰다 만 마지막 줄은 다음에 다시 읽는다).
-async function scan(file, from, onLine) {
-  let offset = from;
+// 흘러 들어오는 바이트를 줄로 끊어 넘기고, 온전한 줄로 읽은 바이트 수를 돌려준다(쓰다 만 마지막 줄은 세지 않는다).
+export async function eachLine(stream, onLine) {
+  let offset = 0;
   let parts = [];
-  for await (const chunk of createReadStream(file, { start: from, highWaterMark: 1 << 20 })) {
+  for await (const chunk of stream) {
     let at = 0;
     let nl;
     while ((nl = chunk.indexOf(10, at)) !== -1) {
@@ -128,6 +128,46 @@ async function scan(file, from, onLine) {
     if (at < chunk.length) parts.push(chunk.subarray(at));
   }
   return offset;
+}
+
+// from 자리부터 끝까지 읽고, 온전한 줄이 끝난 자리를 돌려준다(쓰다 만 마지막 줄은 다음에 다시 읽는다).
+const scan = async (file, from, onLine) => from + await eachLine(createReadStream(file, { start: from, highWaterMark: 1 << 20 }), onLine);
+
+// 파일마다 읽어 낸 세션을 하나의 목록으로 정리한다: 같은 세션 합치기, 갈라 낸 세션의 겹친 말 빼기.
+export function settle(states, ignore = []) {
+  const byId = new Map();
+  for (const s of states) {
+    if (!s.first || (!s.prompts.length && !s.files.length)) continue;
+    if (s.cwd && ignore.some((d) => resolve(s.cwd).toLowerCase().startsWith(d))) continue; // 정리용으로 띄운 세션은 뺀다
+    // 작업 폴더를 옮긴 세션은 같은 이름의 파일이 두 곳에 생긴다. 하나로 합친다.
+    const prev = byId.get(s.id);
+    if (!prev) { byId.set(s.id, s); continue; }
+    const later = s.last >= prev.last ? s : prev;
+    prev.prompts.push(...s.prompts);
+    prev.files = [...new Set([...prev.files, ...s.files])];
+    prev.models = [...new Set([...prev.models, ...s.models])];
+    Object.assign(prev, { title: later.title || prev.title, cwd: later.cwd || prev.cwd, branch: later.branch || prev.branch, first: Math.min(prev.first, s.first), last: Math.max(prev.last, s.last), commits: Math.max(prev.commits, s.commits), tools: Math.max(prev.tools, s.tools) });
+  }
+  // 갈라 낸 세션(fork)은 갈라지기 전 대화를 그대로 들고 있다. 같은 시각의 같은 말은 한 번만 센다.
+  const list = [...byId.values()].sort((a, b) => a.first - b.first || b.prompts.length - a.prompts.length);
+  // 같은 말이라도 기록되는 시각이 파일마다 조금 달라서(대기열에 넣은 때와 처리한 때), 5분 안이면 같은 말로 본다.
+  const said = new Map();
+  const dup = (p) => {
+    const k = p.text.slice(0, 160);
+    const times = said.get(k) ?? [];
+    if (times.some((t) => Math.abs(t - p.t) < 5 * 60e3)) return true;
+    times.push(p.t); said.set(k, times);
+    return false;
+  };
+  const sessions = [];
+  for (const s of list) {
+    const had = s.prompts.length;
+    s.prompts = s.prompts.filter((p) => !dup(p)).sort((a, b) => a.t - b.t);
+    if (had && !s.prompts.length) continue;
+    const { seen, cur, ...rest } = s;
+    sessions.push(rest);
+  }
+  return sessions;
 }
 
 function loadCache(day) {
@@ -163,7 +203,7 @@ export async function collectClaudeCode({ start, end, ignoreCwdUnder = [], day =
   const old = day ? loadCache(day) : {};
   const next = {};
   const ignore = ignoreCwdUnder.map((d) => resolve(d).toLowerCase());
-  const byId = new Map();
+  const states = [];
   for (const f of files) {
     let entry = old[f.full];
     if (!entry || entry.offset > f.size) entry = { offset: 0, state: blank(f.full) }; // 처음 보거나 파일이 줄어든 경우
@@ -172,38 +212,10 @@ export async function collectClaudeCode({ start, end, ignoreCwdUnder = [], day =
       catch { continue; }
     }
     next[f.full] = entry;
-    const s = structuredClone(entry.state);
-    if (!s.first || (!s.prompts.length && !s.files.length)) continue;
-    if (s.cwd && ignore.some((d) => resolve(s.cwd).toLowerCase().startsWith(d))) continue; // 정리용으로 띄운 세션은 뺀다
-    // 작업 폴더를 옮긴 세션은 같은 이름의 파일이 두 곳에 생긴다. 하나로 합친다.
-    const prev = byId.get(s.id);
-    if (!prev) { byId.set(s.id, s); continue; }
-    const later = s.last >= prev.last ? s : prev;
-    prev.prompts.push(...s.prompts);
-    prev.files = [...new Set([...prev.files, ...s.files])];
-    prev.models = [...new Set([...prev.models, ...s.models])];
-    Object.assign(prev, { title: later.title || prev.title, cwd: later.cwd || prev.cwd, branch: later.branch || prev.branch, first: Math.min(prev.first, s.first), last: Math.max(prev.last, s.last), commits: Math.max(prev.commits, s.commits), tools: Math.max(prev.tools, s.tools) });
+    states.push(structuredClone(entry.state));
   }
   if (day) saveCache(day, next);
-  // 갈라 낸 세션(fork)은 갈라지기 전 대화를 그대로 들고 있다. 같은 시각의 같은 말은 한 번만 센다.
-  const list = [...byId.values()].sort((a, b) => a.first - b.first || b.prompts.length - a.prompts.length);
-  // 같은 말이라도 기록되는 시각이 파일마다 조금 달라서(대기열에 넣은 때와 처리한 때), 5분 안이면 같은 말로 본다.
-  const said = new Map();
-  const dup = (p) => {
-    const k = p.text.slice(0, 160);
-    const times = said.get(k) ?? [];
-    if (times.some((t) => Math.abs(t - p.t) < 5 * 60e3)) return true;
-    times.push(p.t); said.set(k, times);
-    return false;
-  };
-  const sessions = [];
-  for (const s of list) {
-    const had = s.prompts.length;
-    s.prompts = s.prompts.filter((p) => !dup(p)).sort((a, b) => a.t - b.t);
-    if (had && !s.prompts.length) continue;
-    const { seen, cur, ...rest } = s;
-    sessions.push(rest);
-  }
+  const sessions = settle(states, ignore);
   // found: 이번에 대화 기록 파일을 찾은 세션. 전에 모았는데 여기 없는 세션은 파일이 지워진 것이다.
   return { available: true, sessions, found: files.map((f) => basename(f.full, '.jsonl')) };
 }

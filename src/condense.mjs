@@ -23,7 +23,7 @@ export function condense(rec, { maxChars = 14000, head = 4, last = 5, titles = 3
     out.push('## AI 세션 (Claude Code)');
     const perSession = Math.max(1200, Math.floor((maxChars * 0.7) / sessions.length));
     for (const s of sessions) {
-      const lines = [`- 세션: ${s.title ? `"${clip(s.title, 60)}"` : '(제목 없음)'} · ${s.project && s.project !== '기타' ? `프로젝트 ${s.project}` : s.project ? '프로젝트 표시 없음' : `폴더 ${tail(s.cwd) || '?'}`}${s.branch ? ` · 브랜치 ${s.branch}` : ''} · ${hhmm(s.first)}~${hhmm(s.last)} · 지시 ${s.prompts.length}번`];
+      const lines = [`- 세션: ${s.title ? `"${clip(s.title, 60)}"` : '(제목 없음)'} · ${s.project && s.project !== '기타' ? `프로젝트 ${s.project}` : s.project ? '프로젝트 표시 없음' : `폴더 ${tail(s.cwd) || '?'}`}${s.host ? ` · 서버 ${s.host}` : ''}${s.branch ? ` · 브랜치 ${s.branch}` : ''} · ${hhmm(s.first)}~${hhmm(s.last)} · 지시 ${s.prompts.length}번`];
       const { items, skipped, cut } = pick(s.prompts, head, last);
       items.forEach((p, i) => {
         if (skipped && i === cut) lines.push(`  (가운데 지시 ${skipped}번 줄임)`);
@@ -38,7 +38,7 @@ export function condense(rec, { maxChars = 14000, head = 4, last = 5, titles = 3
   }
 
   if (commits.length) {
-    out.push('', '## 이 컴퓨터에서 만든 커밋');
+    out.push('', commits.some((c) => c.host) ? '## 이 컴퓨터와 서버에서 만든 커밋' : '## 이 컴퓨터에서 만든 커밋');
     for (const c of commits.slice(0, 40)) out.push(`- ${hhmm(c.t)} [${c.project && c.project !== c.repo ? `${c.project} · ${c.repo}` : c.repo}] ${clip(c.subject, 120)} (파일 ${c.files}개, +${c.added} -${c.removed})`);
     if (commits.length > 40) out.push(`- 외 ${commits.length - 40}건`);
   }

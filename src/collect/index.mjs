@@ -10,6 +10,7 @@ export { countsOf } from '../store.mjs';
 import { collectClaudeCode } from './claude-code.mjs';
 import { collectGit } from './git.mjs';
 import { collectBrowser } from './browser.mjs';
+import { collectRemote } from './remote.mjs';
 
 export async function collectDay(day, cfg = loadConfig()) {
   const kept = readDay(day);
@@ -22,17 +23,34 @@ export async function collectDay(day, cfg = loadConfig()) {
     ? await collectClaudeCode({ ...range, day, ignoreCwdUnder: ignore })
     : { available: false, sessions: [] };
   sources.claudeCode = cc;
+  // SSH 로 접속해 Claude Code 를 쓰는 서버의 세션과 커밋. 대화 기록이 그 서버에만 남아서 따로 읽어 온다.
+  const remote = (cfg.remotes ?? []).length && (cfg.sources.claudeCode || cfg.sources.git)
+    ? await collectRemote({ ...range, hosts: cfg.remotes, wantSessions: cfg.sources.claudeCode, wantCommits: cfg.sources.git })
+    : null;
+  if (remote) {
+    sources.remote = { hosts: remote.hosts };
+    found.push(...remote.found);
+    if (remote.sessions.length) { cc.available = true; cc.sessions = [...cc.sessions, ...remote.sessions].sort((a, b) => a.first - b.first); }
+  }
   if (cfg.sources.claudeCode) {
-    // 대화 기록 파일이 지워진 세션(앱에서 지웠거나 Claude Code 보관 기간이 지남)은 전에 모아 둔 것을 그대로 둔다. 다시 모았다고 기록이 줄면 안 된다.
+    // 대화 기록 파일이 지워진 세션(앱에서 지웠거나 Claude Code 보관 기간이 지남)과 이번에 접속하지 못한 서버의 세션은 전에 모아 둔 것을 그대로 둔다. 다시 모았다고 기록이 줄면 안 된다.
     const have = new Set([...found, ...cc.sessions.map((s) => s.id)]);
     const under = ignore.map((d) => resolve(d).toLowerCase());
     const lost = (kept?.sources?.claudeCode?.sessions ?? []).filter((s) => s.id && !have.has(s.id) && !(s.cwd && under.some((d) => resolve(s.cwd).toLowerCase().startsWith(d))));
     if (lost.length) cc.sessions = [...cc.sessions, ...lost].sort((a, b) => a.first - b.first);
   }
   // 저장소는 세션을 연 폴더와, 세션이 고친 파일이 있는 폴더에서 찾는다(세션을 다른 폴더에서 열고 저장소를 고치는 경우가 많다).
-  const touched = sources.claudeCode.sessions.flatMap((s) => s.files.map((f) => dirname(f)));
-  const dirs = [...new Set([...sources.claudeCode.sessions.map((s) => s.cwd).filter(Boolean), ...touched, ...(cfg.git.extraRepos ?? [])])];
+  const here = sources.claudeCode.sessions.filter((s) => !s.host); // 서버에서 한 세션의 폴더는 이 컴퓨터에 없다
+  const touched = here.flatMap((s) => s.files.map((f) => dirname(f)));
+  const dirs = [...new Set([...here.map((s) => s.cwd).filter(Boolean), ...touched, ...(cfg.git.extraRepos ?? [])])];
   sources.git = cfg.sources.git ? collectGit({ ...range, dirs }) : { available: false, commits: [] };
+  if (cfg.sources.git) {
+    // 이번에 읽어 온 서버의 커밋을 더하고, 읽지 못한 서버의 커밋은 전에 모아 둔 것을 둔다.
+    const ok = new Set((remote?.hosts ?? []).filter((h) => h.ok).map((h) => h.host));
+    const before = (kept?.sources?.git?.commits ?? []).filter((c) => c.host && !ok.has(c.host));
+    const more = [...(remote?.commits ?? []), ...before];
+    if (more.length) { sources.git.available = true; sources.git.commits = [...sources.git.commits, ...more].sort((a, b) => a.t - b.t); }
+  }
   sources.browser = cfg.sources.browser
     ? await collectBrowser({ ...range, accounts: cfg.browser.accounts ?? [], profileIds: cfg.browser.profiles ?? [], excludeDomains: cfg.browser.excludeDomains })
     : { available: false, searches: [], pages: [], profiles: [] };

@@ -8,6 +8,7 @@ import { getToken, loadConfig, saveConfig } from './config.mjs';
 import { dayOf, isDay, rangeOf, today } from './day.mjs';
 import { collectDay } from './collect/index.mjs';
 import { listProfiles } from './collect/browser.mjs';
+import { checkRemotes } from './collect/remote.mjs';
 import { tagProjects } from './project.mjs';
 import { countsOf, deleteDay, listDays, pruneCache, readDay, saveSummary, saveSummaryError, trimOlderThan, usage } from './store.mjs';
 import { headerOf, summarize } from './summarize.mjs';
@@ -107,6 +108,7 @@ export function serve(cfg0 = loadConfig()) {
       if (req.method === 'POST') {
         const body = await readBody(req);
         if (url.pathname === '/api/config') return json(res, 200, saveConfig(body));
+        if (url.pathname === '/api/remotes') return json(res, 200, { hosts: await checkRemotes(Array.isArray(body.hosts) ? body.hosts.filter((h) => typeof h === 'string') : []) });
         if (url.pathname === '/api/quit') { json(res, 200, { ok: true }); setTimeout(() => process.exit(0), 100); return; }
         if (url.pathname === '/api/code') {
           for (const [k, v] of codes) if (v < Date.now()) codes.delete(k);

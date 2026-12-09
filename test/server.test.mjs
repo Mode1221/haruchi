@@ -81,6 +81,10 @@ test('설정은 모양을 맞춰 저장하고, 모르는 값은 버린다', asyn
   assert.deepEqual(r.browser, { accounts: ['me@example.com'], profiles: ['Chrome/Profile 3'], excludeDomains: [] });
   assert.equal(r.guided, false);
   assert.equal(r.hack, undefined);
+  // 원격 서버 이름은 ssh 에 그대로 넘어가므로, 옵션으로 읽힐 모양("-" 로 시작)이나 빈칸, 기호가 든 것은 버린다.
+  const post = async (body) => (await fetch(`${base}/api/config`, { method: 'POST', headers: keyed(), body: JSON.stringify(body) })).json();
+  assert.deepEqual((await post({ remotes: ['my-server', ' user@example.com ', '-oProxyCommand=calc', 'a b', 'x;rm', 'my-server', 7] })).remotes, ['my-server', 'user@example.com']);
+  assert.deepEqual((await post({ remotes: [] })).remotes, []);
 });
 
 test('하루 기록: 정리본 저장, 손으로 고치기, 지우기', async () => {

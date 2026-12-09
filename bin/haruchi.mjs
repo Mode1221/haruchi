@@ -54,8 +54,10 @@ try {
     case 'collect': {
       const { collectDay, countsOf } = await import('../src/collect/index.mjs');
       const day = dayArg();
-      const c = countsOf(await collectDay(day, cfg));
+      const rec = await collectDay(day, cfg);
+      const c = countsOf(rec);
       say(`${day}: 세션 ${c.sessions}개(지시 ${c.prompts}번), 커밋 ${c.commits}건, 검색 ${c.searches}번, 방문 ${c.pages}번`);
+      for (const h of rec.sources?.remote?.hosts ?? []) say(h.ok ? `  서버 ${h.host}: 세션 ${h.sessions}개, 커밋 ${h.commits}건` : `  서버 ${h.host}: ${h.error}`);
       break;
     }
     case 'material': {

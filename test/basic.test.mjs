@@ -177,3 +177,54 @@ test('제목 자리에 주소가 들어온 페이지는 제목에서도 ? 뒤를
   assert.equal(parseVisit('https://a.example:10443/console/list.php?token=abc', 'a.example:10443/console/list.php?token=abc').title, 'a.example:10443/console/list.php');
   assert.equal(parseVisit('https://a.example/x', '왜 그럴까? 이유 세 가지').title, '왜 그럴까? 이유 세 가지');
 });
+
+test('서버에서 받은 줄을 세션과 커밋으로 읽는다', async () => {
+  const { Readable } = await import('node:stream');
+  const { readSessions, readCommits, why } = await import('../src/collect/remote.mjs');
+  const start = new Date('2026-12-08T00:00:00Z');
+  const end = new Date('2026-12-09T00:00:00Z');
+  const line = (o) => JSON.stringify(o);
+  const text = [
+    'Last login: 서버가 접속할 때 찍는 말',
+    '@@haruchi-ok',
+    '',
+    '@@haruchi-file ./-srv-app/11111111-aaaa.jsonl',
+    line({ parentUuid: null, type: 'user', timestamp: '2026-12-08T01:00:00.000Z', cwd: '/srv/app', message: { content: '회원 목록에 검색 넣어 줘' } }),
+    line({ parentUuid: 'p', type: 'assistant', timestamp: '2026-12-08T01:01:00.000Z', cwd: '/srv/app', message: { model: 'm', content: [{ type: 'tool_use', name: 'Edit', input: { file_path: '/srv/app/web/list.php' } }, { type: 'text', text: '넣었어요' }] } }),
+    line({ parentUuid: 'p', type: 'user', timestamp: '2026-12-07T01:00:00.000Z', cwd: '/srv/app', message: { content: '전날 한 말' } }),
+    '',
+    '@@haruchi-file ./-srv-app/22222222-bbbb.jsonl',
+    line({ parentUuid: null, type: 'user', timestamp: '2026-12-06T01:00:00.000Z', cwd: '/srv/app', message: { content: '다른 날뿐인 세션' } }),
+    '',
+  ].join('\n');
+  const cut = Math.floor(text.length / 2); // 줄 가운데에서 끊겨 들어와도 된다
+  const got = await readSessions(Readable.from([Buffer.from(text.slice(0, cut)), Buffer.from(text.slice(cut))]), 'my-server', { start, end });
+  assert.equal(got.reached, true);
+  assert.deepEqual(got.found, ['11111111-aaaa', '22222222-bbbb']);
+  assert.equal(got.sessions.length, 1);
+  assert.deepEqual([got.sessions[0].host, got.sessions[0].cwd, got.sessions[0].prompts.length, got.sessions[0].files[0]], ['my-server', '/srv/app', 1, '/srv/app/web/list.php']);
+  assert.equal((await readSessions(Readable.from([Buffer.from('ssh: 접속 안 됨\n')]), 'x', { start, end })).reached, false);
+
+  const t = Math.floor(Date.parse('2026-12-08T02:00:00Z') / 1000);
+  const out = [
+    '@@haruchi-dir /srv/app/web\t/srv/app\t/srv/app/.git',
+    '@@haruchi-dir /srv/wt/fix\t/srv/wt/fix\t/srv/main/.git',
+    '@@haruchi-repo /srv/app',
+    `${'a'.repeat(40)}\tHEAD@{${t}}\tcommit: 검색 추가\t검색 추가`,
+    `${'a'.repeat(40)}\trefs/heads/main@{${t}}\tcommit: 검색 추가\t검색 추가`,
+    `${'b'.repeat(40)}\tHEAD@{${t}}\tpull: Fast-forward\t남이 올린 커밋`,
+    `${'c'.repeat(40)}\tHEAD@{${t - 5 * 86400}}\tcommit: 지난주\t지난주`,
+    '@@haruchi-stat',
+    `\x01${'a'.repeat(40)}`,
+    '',
+    ' 2 files changed, 10 insertions(+), 3 deletions(-)',
+    '',
+    '@@haruchi-end',
+  ].join('\n');
+  const { dirs, commits } = readCommits(out, 'my-server', { start, end });
+  assert.deepEqual([dirs.get('/srv/app/web'), dirs.get('/srv/wt/fix')], ['app', 'main']);
+  assert.equal(commits.length, 1);
+  assert.deepEqual([commits[0].project, commits[0].host, commits[0].hash, commits[0].files, commits[0].added, commits[0].removed], ['app', 'my-server', 'aaaaaaaa', 2, 10, 3]);
+  assert.match(why('root@1.2.3.4: Permission denied (publickey,password).'), /키로 접속되지/);
+  assert.match(why('Host key verification failed.'), /처음 접속하는 서버/);
+});
