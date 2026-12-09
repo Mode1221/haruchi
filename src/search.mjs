@@ -1,23 +1,25 @@
 // 모아 둔 모든 날에서 글자를 찾는다.
 // 날짜 파일을 찾기 좋은 줄로 펴서 기억해 두고, 파일이 바뀐 날만 다시 편다.
 import { listDays, readDay, stampOf } from './store.mjs';
+import { tagProjects } from './project.mjs';
 
 const cache = new Map(); // 날짜 → { stamp, lines }
 // 보여 주는 순서: 내가 쓴 것(정리, 시킨 말, 커밋, 검색어)을 먼저, 길게 딸려 온 것(받은 답)을 나중에.
 const RANK = { summary: 0, prompt: 1, commit: 2, search: 3, session: 4, page: 5, file: 6, answer: 7 };
 
-// 하루 기록을 "종류, 시각, 글" 줄로 편다.
+// 하루 기록을 "종류, 시각, 글" 줄로 편다. 세션과 커밋 줄에는 프로젝트(p)를 붙여서, 결과를 누르면 그 프로젝트가 열리게 한다.
 export function linesOf(rec) {
+  tagProjects(rec);
   const out = [];
-  const add = (kind, text, t = 0) => { const s = String(text ?? '').trim(); if (s) out.push({ kind, t, text: s, low: s.toLowerCase() }); };
+  const add = (kind, text, t = 0, p = '') => { const s = String(text ?? '').trim(); if (s) out.push({ kind, t, p, text: s, low: s.toLowerCase() }); };
   for (const l of (rec?.summary?.text ?? '').split('\n').slice(1)) add('summary', l.replace(/^\s*(\d+\.|-)\s*/, ''));
   const src = rec?.sources ?? {};
   for (const s of src.claudeCode?.sessions ?? []) {
-    add('session', s.title, s.first);
-    for (const p of s.prompts ?? []) { add('prompt', p.text, p.t); add('answer', p.answer, p.t); }
-    for (const f of s.files ?? []) add('file', f, s.first);
+    add('session', s.title, s.first, s.project);
+    for (const p of s.prompts ?? []) { add('prompt', p.text, p.t, s.project); add('answer', p.answer, p.t, s.project); }
+    for (const f of s.files ?? []) add('file', f, s.first, s.project);
   }
-  for (const c of src.git?.commits ?? []) add('commit', `${c.subject} (${c.repo})`, c.t);
+  for (const c of src.git?.commits ?? []) add('commit', `${c.subject} (${c.repo})`, c.t, c.project);
   const seen = new Set(); // 같은 검색어, 같은 페이지는 한 번만
   for (const q of src.browser?.searches ?? []) { if (!seen.has(`q ${q.q}`)) { seen.add(`q ${q.q}`); add('search', q.q, q.t); } }
   for (const p of src.browser?.pages ?? []) {
@@ -57,7 +59,7 @@ export function search(q, { perDay = 6, maxDays = 60 } = {}) {
     hits.sort((x, y) => RANK[x.kind] - RANK[y.kind]); // 같은 순위끼리는 편 순서(시간순) 그대로
     total += hits.length;
     if (days.length >= maxDays) { more = true; continue; }
-    days.push({ day, total: hits.length, hits: hits.slice(0, perDay).map((l) => ({ kind: l.kind, t: l.t, text: snippet(l, toks[0]) })) });
+    days.push({ day, total: hits.length, hits: hits.slice(0, perDay).map((l) => ({ kind: l.kind, t: l.t, p: l.p, text: snippet(l, toks[0]) })) });
   }
   for (const d of cache.keys()) if (!stampOf(d)) cache.delete(d); // 지운 날은 잊는다
   return { days, total, more };

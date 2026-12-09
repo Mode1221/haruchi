@@ -57,6 +57,7 @@
   .src b { font-weight:600; }
   .src span { color:var(--muted); flex:1; }
   .src i { font-style:normal; color:var(--muted); }
+  .sec { margin:12px 0 0; color:var(--muted); font-size:12px; font-weight:600; }
   .axis { position:relative; height:16px; margin:0 11px 2px; color:var(--muted); font-size:11px; }
   .axis span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
   .card { border:1px solid var(--line); border-radius:12px; background:#fff; margin-bottom:6px; }
@@ -352,8 +353,20 @@ async function loadDay() {
   renderSide();
 }
 
-const SRC = { sessions: 'AI 세션', commits: '커밋', searches: '검색어', pages: '방문 사이트' };
+const SRC = { searches: '검색어', pages: '방문 사이트' };
 const srcOf = (rec) => { const s = rec?.sources || {}; return { sessions: s.claudeCode?.sessions || [], commits: s.git?.commits || [], searches: s.browser?.searches || [], pages: s.browser?.pages || [] }; };
+
+// 세션과 커밋을 프로젝트별로 묶는다. 많이 한 프로젝트가 위로 온다.
+const promptsOf = (ss) => ss.reduce((n, s) => n + s.prompts.length, 0);
+function projectsOf(rec) {
+  const { sessions, commits } = srcOf(rec);
+  const by = new Map();
+  const at = (name) => { const k = name || '기타'; if (!by.has(k)) by.set(k, { name: k, key: 'p:' + k, sessions: [], commits: [] }); return by.get(k); };
+  for (const s of sessions) at(s.project || baseOf(s.cwd)).sessions.push(s);
+  for (const c of commits) at(c.project || c.repo).commits.push(c);
+  const weight = (p) => promptsOf(p.sessions) + p.commits.length;
+  return [...by.values()].sort((a, b) => weight(b) - weight(a));
+}
 
 // 왼쪽: 정리본과, 자세한 기록으로 가는 줄.
 function renderMain() {
@@ -397,19 +410,17 @@ function renderMain() {
       el('button', { class: 'btn pri', onclick: () => act('저장하는 중이에요', async () => { await api('/api/summary', { d: st.sel, text: ta.value }); st.pending = null; }) }, '정리본 저장')));
   }
   const { sessions: ss, commits: cs, searches: qs, pages: pg } = srcOf(rec);
-  const more = {
-    sessions: ss.length + '개 · 요청 ' + ss.reduce((n, s) => n + s.prompts.length, 0) + '번',
-    commits: cs.length + '건 · 저장소 ' + new Set(cs.map((c) => c.repo)).size + '곳',
-    searches: new Set(qs.map((q) => q.q)).size + '개',
-    pages: pg.length + '번 · ' + new Set(pg.map((v) => v.host)).size + '곳',
-  };
-  const lens = { sessions: ss.length, commits: cs.length, searches: qs.length, pages: pg.length };
-  for (const k of Object.keys(SRC)) {
-    if (!lens[k]) continue;
-    // 줄을 누르면 창이 오른쪽으로 넓어지며 그 기록이 펼쳐진다. 한 번 더 누르면 접힌다.
-    p.append(el('button', { class: 'src', 'data-k': k, onclick: () => { st.side = st.side === k ? '' : k; st.filter = ''; renderSide(); } },
-      el('b', {}, SRC[k]), el('span', {}, more[k]), el('i', {}, '›')));
+  // 줄을 누르면 창이 오른쪽으로 넓어지며 그 기록이 펼쳐진다. 한 번 더 누르면 접힌다.
+  const row = (k, name, more) => el('button', { class: 'src', 'data-k': k, onclick: () => { st.side = st.side === k ? '' : k; st.filter = ''; renderSide(); } },
+    el('b', {}, name), el('span', {}, more), el('i', {}, '›'));
+  const projs = projectsOf(rec);
+  if (projs.length) p.append(el('div', { class: 'sec' }, '프로젝트'));
+  for (const pr of projs) {
+    p.append(row(pr.key, pr.name, [pr.sessions.length && '세션 ' + pr.sessions.length + '개 · 요청 ' + promptsOf(pr.sessions) + '번', pr.commits.length && '커밋 ' + pr.commits.length + '건'].filter(Boolean).join(' · ')));
   }
+  if (qs.length || pg.length) p.append(el('div', { class: 'sec' }, '브라우저'));
+  if (qs.length) p.append(row('searches', SRC.searches, new Set(qs.map((q) => q.q)).size + '개'));
+  if (pg.length) p.append(row('pages', SRC.pages, pg.length + '번 · ' + new Set(pg.map((v) => v.host)).size + '곳'));
   if (gone) {
     const c = rec.trimmed.counts || {};
     p.append(el('p', { class: 'hint' }, '보관 기간이 지나 자세한 기록은 지웠어요. (AI 세션 ' + (c.sessions || 0) + '개, 커밋 ' + (c.commits || 0) + '건, 웹 ' + ((c.pages || 0) + (c.searches || 0)) + '번)'));
@@ -422,17 +433,18 @@ function renderMain() {
 // 오른쪽: 고른 종류의 자세한 기록. 위 칸에 글자를 넣으면 그 안에서 맞는 것만 남긴다.
 function renderSide() {
   const src = srcOf(st.rec);
-  if (st.side && !src[st.side].length) st.side = '';
+  const proj = st.side.startsWith('p:') ? projectsOf(st.rec).find((x) => x.key === st.side) : null;
+  if (st.side && !proj && !src[st.side]?.length) st.side = '';
   dayDlg.classList.toggle('wide', !!st.side);
   for (const b of document.querySelectorAll('.src')) b.classList.toggle('on', b.dataset.k === st.side);
   const body = $('#sbody');
   body.replaceChildren();
   if (!st.side) return;
-  $('#sideTitle').textContent = SRC[st.side];
+  $('#sideTitle').textContent = proj ? proj.name : SRC[st.side];
   const f = $('#sideFind');
   if (f.value !== st.filter) f.value = st.filter;
   const toks = toksOf(st.filter);
-  const kids = VIEW[st.side](src[st.side], toks).flat(Infinity).filter(Boolean);
+  const kids = (proj ? VIEW.project(proj, toks) : VIEW[st.side](src[st.side], toks)).flat(Infinity).filter(Boolean);
   body.append(...(kids.length ? kids : [el('p', { class: 'hint' }, '일치하는 기록이 없어요.')]));
   body.scrollTop = 0;
 }
@@ -449,6 +461,13 @@ function exRow(p, toks) {
 }
 
 const VIEW = {
+  // 프로젝트 하나: 그 프로젝트의 AI 세션과 커밋을 이어서 보여 준다.
+  project(pr, toks) {
+    return [
+      pr.sessions.length ? VIEW.sessions(pr.sessions, toks) : [],
+      pr.commits.length ? VIEW.commits(pr.commits, toks, (repo) => (repo === pr.name ? '커밋' : '커밋 · ' + repo)) : [],
+    ];
+  },
   // AI 세션: 세션마다 접힌 카드 하나. 점 띠로 하루 중 언제 일했는지 보인다.
   sessions(list, toks) {
     const H = 3600e3;
@@ -467,7 +486,8 @@ const VIEW = {
       const titleHit = toks.length && hitAll(s.title || '', toks);
       if (toks.length && !exs.length && !files.length && !titleHit) return null;
       const shown = toks.length && !exs.length ? (titleHit ? s.prompts : []) : exs; // 제목만 맞으면 시킨 말은 다 보여 준다
-      const meta = [baseOf(s.cwd), s.branch && s.branch !== 'HEAD' && s.branch, hhmm(s.first) + '~' + hhmm(s.last), '요청 ' + s.prompts.length + '번',
+      const dir = baseOf(s.cwd); // 프로젝트 이름과 같거나 뜻 없는 임시 폴더 이름이면 되풀이하지 않는다
+      const meta = [dir !== s.project && !/^scratch-\d{4}-\d{2}-\d{2}-/.test(dir) && dir, s.branch && s.branch !== 'HEAD' && s.branch, hhmm(s.first) + '~' + hhmm(s.last), '요청 ' + s.prompts.length + '번',
         s.files?.length && '바꾼 파일 ' + s.files.length + '개', s.commits && '커밋 ' + s.commits + '번'].filter(Boolean).join(' · ');
       const d = el('details', { class: 'card', open: toks.length ? true : (st.openS.has(s.id) || list.length === 1) },
         el('summary', {},
@@ -483,12 +503,12 @@ const VIEW = {
     if (!cards.length) return [];
     return [toks.length ? null : el('p', { class: 'hint' }, '세션을 누르면 요청이 시간순으로 펼쳐져요. 줄을 누르면 요청 전체와 답변이 보여요.'), axis, cards];
   },
-  // 커밋: 저장소별로 묶는다.
-  commits(list, toks) {
+  // 커밋: 저장소별로 묶는다(worktree 는 폴더 이름이 달라서 따로 보인다).
+  commits(list, toks, head = (repo) => repo) {
     const by = new Map();
     for (const c of list) { if (toks.length && !hitAll(c.subject + ' ' + c.repo, toks)) continue; if (!by.has(c.repo)) by.set(c.repo, []); by.get(c.repo).push(c); }
     return [...by.entries()].flatMap(([repo, cs]) => [
-      el('div', { class: 'grp' }, el('b', {}, hl(repo, toks)), el('span', {}, cs.length + '건 · +' + sumOf(cs, 'added') + ' -' + sumOf(cs, 'removed'))),
+      el('div', { class: 'grp' }, el('b', {}, hl(head(repo), toks)), el('span', {}, cs.length + '건 · +' + sumOf(cs, 'added') + ' -' + sumOf(cs, 'removed'))),
       el('div', { class: 'card pad' }, cs.map((c) => el('div', { class: 'li' }, el('span', { class: 't' }, hhmm(c.t)),
         el('div', {}, hl(c.subject, toks), el('small', {}, ' 파일 ' + c.files + '개'))))),
     ]);
@@ -521,7 +541,7 @@ const VIEW = {
 // 모든 날에서 찾기. 결과를 누르면 그날 창이 그 기록을 펼친 채로 열린다.
 const findDlg = $('#find');
 const KIND = { summary: '정리', session: '세션', prompt: '요청', answer: '답변', file: '파일', commit: '커밋', search: '검색어', page: '사이트' };
-const SIDE_OF = { session: 'sessions', prompt: 'sessions', answer: 'sessions', file: 'sessions', commit: 'commits', search: 'searches', page: 'pages' };
+const sideOf = (h) => (h.kind === 'search' ? 'searches' : h.kind === 'page' ? 'pages' : h.p ? 'p:' + h.p : '');
 let findSeq = 0;
 async function runFind() {
   const q = $('#fq').value.trim();
@@ -538,7 +558,7 @@ async function runFind() {
     el('p', { class: 'hint' }, r.days.length + '일에서 ' + r.total + '건을 찾았어요.' + (r.more ? ' 가까운 ' + r.days.length + '일만 보여요.' : '')),
     ...r.days.map((d) => el('div', {},
       el('button', { class: 'fd', onclick: () => go(d.day, '') }, labelOf(d.day, true), el('span', {}, d.total + '건')),
-      d.hits.map((h) => el('button', { class: 'fh', onclick: () => go(d.day, SIDE_OF[h.kind] || '') },
+      d.hits.map((h) => el('button', { class: 'fh', onclick: () => go(d.day, sideOf(h)) },
         el('span', { class: 'k' }, KIND[h.kind] || h.kind), el('span', { class: 'x' }, hl(h.text, toks)), h.t ? el('span', { class: 't' }, hhmm(h.t)) : null)),
       d.total > d.hits.length ? el('div', { class: 'more' }, '외 ' + (d.total - d.hits.length) + '건') : null)));
   box.scrollTop = 0;

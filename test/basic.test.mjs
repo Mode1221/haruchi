@@ -121,6 +121,34 @@ test('저장소 찾기: 폴더에서 위로 올라가며 찾고, worktree 는 �
   assert.equal(repoOf('/'), null);
 });
 
+test('프로젝트: worktree 는 본체 저장소로 묶고, 고친 파일이 있는 저장소를 먼저 본다', async () => {
+  const { tagProjects } = await import('../src/project.mjs');
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = mkdtempSync(join(tmpdir(), 'haruchi-proj-'));
+  try {
+    mkdirSync(join(root, 'main', '.git', 'worktrees', 'wt'), { recursive: true });
+    mkdirSync(join(root, 'main', 'src'), { recursive: true });
+    mkdirSync(join(root, 'wt-a'), { recursive: true });
+    mkdirSync(join(root, 'plain'), { recursive: true });
+    writeFileSync(join(root, 'wt-a', '.git'), 'gitdir: ' + join(root, 'main', '.git', 'worktrees', 'wt') + '\n');
+    const rec = { sources: {
+      claudeCode: { sessions: [
+        { cwd: join(root, 'plain'), files: [join(root, 'main', 'src', 'a.js'), join(root, 'main', 'src', 'b.js')] }, // 다른 폴더에서 열고 저장소를 고침
+        { cwd: join(root, 'wt-a'), files: [] },
+        { cwd: join(root, 'plain'), files: [] },
+        { cwd: '', files: [] },
+        { cwd: join(root, 'scratch-2026-09-30-aba6a5'), files: [] }, // 이름에 뜻이 없는 임시 폴더
+      ] },
+      git: { commits: [{ repo: 'wt-a', repoPath: join(root, 'wt-a') }, { repo: 'gone', repoPath: join(root, 'gone') }] },
+    } };
+    tagProjects(rec);
+    assert.deepEqual(rec.sources.claudeCode.sessions.map((s) => s.project), ['main', 'main', 'plain', '기타', '기타']);
+    assert.deepEqual(rec.sources.git.commits.map((c) => c.project), ['main', 'gone']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('찾기용 줄: 정리본, 시킨 말, 받은 답, 커밋, 검색어, 페이지를 종류와 함께 편다', async () => {
   const { linesOf } = await import('../src/search.mjs');
   const rec = sample();

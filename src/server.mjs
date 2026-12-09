@@ -8,6 +8,7 @@ import { getToken, loadConfig, saveConfig } from './config.mjs';
 import { dayOf, isDay, rangeOf, today } from './day.mjs';
 import { collectDay } from './collect/index.mjs';
 import { listProfiles } from './collect/browser.mjs';
+import { tagProjects } from './project.mjs';
 import { countsOf, deleteDay, listDays, pruneCache, readDay, saveSummary, saveSummaryError, trimOlderThan, usage } from './store.mjs';
 import { headerOf, summarize } from './summarize.mjs';
 import { search } from './search.mjs';
@@ -96,7 +97,7 @@ export function serve(cfg0 = loadConfig()) {
       if (req.method === 'GET' && url.pathname === '/api/day') {
         const d = url.searchParams.get('d');
         if (!isDay(d)) return json(res, 400, { error: 'bad day' });
-        return json(res, 200, { day: d, header: headerOf(d), rec: readDay(d) });
+        return json(res, 200, { day: d, header: headerOf(d), rec: tagProjects(readDay(d)) }); // 예전에 모은 날은 여기서 프로젝트를 붙인다
       }
       if (req.method === 'GET' && url.pathname === '/api/search') return json(res, 200, search((url.searchParams.get('q') ?? '').slice(0, 100)));
       if (req.method === 'GET' && url.pathname === '/api/usage') return json(res, 200, usage());
