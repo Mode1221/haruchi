@@ -1,0 +1,40 @@
+# 올릴 때마다 Windows, macOS, Linux 에서 시험을 돌리고, README 의 한 줄 설치부터 지우기까지를 실제로 해 본다.
+# 설치 단계는 main 에 올라간 것을 받아 쓴다(사람들이 받는 것과 같은 것).
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.os }}, node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node: ['22', 'lts/*']
+        include:
+          # README 에 적은 가장 낮은 버전
+          - os: ubuntu-latest
+            node: '22.5.0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - name: 시험
+        run: npm test
+      - name: 설치부터 지우기까지
+        run: node fixtures/smoke.mjs
