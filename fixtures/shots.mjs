@@ -35,6 +35,7 @@ if (!bin) { console.error('Edge 나 Chrome 을 찾지 못했어요. BROWSER_BIN 
 const tmp = mkdtempSync(join(tmpdir(), 'haruchi-shots-'));
 const home = join(tmp, 'home');
 const kids = [];
+let quit = async () => {}; // 브라우저를 제 손으로 끄게 한다. 그냥 죽이면 Windows 에서는 딸린 프로세스가 남는다.
 try {
   const sample = writeSample(home);
   const base = `http://127.0.0.1:${sample.port}`;
@@ -51,7 +52,13 @@ try {
   const portFile = join(profile, 'DevToolsActivePort');
   for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(150);
   if (!existsSync(portFile)) throw new Error('브라우저가 뜨지 않았어요.');
-  const port = readFileSync(portFile, 'utf8').split('\n')[0].trim();
+  const [port, path] = readFileSync(portFile, 'utf8').trim().split('\n').map((l) => l.trim());
+  quit = () => new Promise((ok) => {
+    const b = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+    b.onopen = () => b.send(JSON.stringify({ id: 1, method: 'Browser.close' }));
+    b.onclose = ok; b.onerror = ok;
+    setTimeout(ok, 3000);
+  });
   const page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === 'page');
   const sock = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((ok, no) => { sock.onopen = ok; sock.onerror = () => no(new Error('브라우저에 붙지 못했어요.')); });
@@ -99,6 +106,7 @@ try {
   console.log('연 날: ' + day);
   sock.close();
 } finally {
+  await quit();
   for (const k of kids) { try { k.kill(); } catch { /* 이미 꺼졌다 */ } }
   await sleep(500);
   try { rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* 브라우저가 잡고 있으면 임시 폴더는 운영체제가 치운다 */ }
