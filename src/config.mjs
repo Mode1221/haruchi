@@ -29,7 +29,7 @@ export const DEFAULTS = {
   },
   git: { extraRepos: [] },     // AI 세션에 안 잡힌 저장소 경로
   remotes: [],                 // SSH 로 접속해 Claude Code 를 쓰는 서버. ~/.ssh/config 의 이름이나 user@host.
-  remoteMarks: [],             // 여럿이 같은 서버 계정을 쓸 때 내 커밋을 가리는 표시(제목 끝의 "- JSH" 또는 커밋한 사람 이름)
+  remoteMarks: [],             // 여럿이 같은 서버 계정을 쓸 때 내 커밋 표시(제목 끝의 "- JSH" 또는 커밋한 사람 이름). 비워 두면 알아서 알아낸다
   remoteMine: [],              // 손으로 "내 것"이라고 한 서버 세션
   remoteNotMine: [],           // 손으로 "내 것 아님"이라고 한 서버 세션
   guided: false,               // 처음 안내를 끝냈는지

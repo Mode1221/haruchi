@@ -176,7 +176,7 @@ function dayRecord(day, chunks, { summarized, worker }) {
   const byT = (a, b) => a.t - b.t;
   const start = new Date(y, m - 1, d, 5).getTime();
   const rec = {
-    v: 4, day, worker, range: { start, end: start + 24 * 3600e3 }, collectedAt: at(18, 35),
+    v: 5, day, worker, range: { start, end: start + 24 * 3600e3 }, collectedAt: at(18, 35),
     sources: {
       claudeCode: { available: true, sessions },
       git: { available: true, repos: new Set(chunks.map((c) => c.key)).size, commits: commits.sort(byT), tops: [...new Set(chunks.map((c) => `c:/work/${c.key}`))], dirty: { at: at(18, 35), files: dirty, dirs: [] } },

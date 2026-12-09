@@ -262,8 +262,7 @@
     <textarea id="sRemotes" rows="2" spellcheck="false" placeholder="한 줄에 하나씩. 예: my-server 또는 user@example.com"></textarea>
     <small>SSH로 접속한 서버에서 Claude Code를 쓴다면, 그 서버의 대화 기록과 커밋도 가져와요. 비밀번호 없이 키로 접속되는 서버만 되고, 서버에는 아무것도 설치하거나 쓰지 않아요. 포트나 키가 따로 있으면 ~/.ssh/config에 등록한 이름을 적어 주세요.</small>
     <div class="rhosts" id="sRemoteOut"></div>
-    <label for="sMarks">내 커밋 표시</label><input id="sMarks" spellcheck="false" placeholder="예: JSH">
-    <small>서버 계정을 여러 사람이 같이 쓴다면 적어 주세요. 커밋 제목 끝의 표시(예: "로그인 수정 - JSH")나 커밋한 사람 이름이 이것과 같은 커밋, 그리고 그 커밋을 만든 세션만 내 기록으로 모아요. 누구 것인지 알 수 없는 세션은 내용을 저장하지 않고, 그날 창에서 고를 수 있게 시각만 남겨요.</small>
+    <small>서버 계정을 여러 사람이 같이 써도 괜찮아요. 이 컴퓨터에서 연 세션만 내 기록으로 모으고, 누가 열었는지 알 수 없는 세션은 내용을 저장하지 않아요.</small>
     <h3>보관</h3>
     <label for="sKeep">원본 보관 기간</label>
     <select id="sKeep">
@@ -552,11 +551,6 @@ function renderMain() {
   }
   const down = gone ? [] : (rec.sources?.remote?.hosts || []).filter((h) => !h.ok);
   if (down.length) p.append(el('div', { class: 'note' }, '기록을 가져오지 못한 서버가 있어요. ', down.map((h) => h.host + ': ' + h.error).join(' ')));
-  // 여럿이 같은 계정을 쓰는 서버: 내 표시를 모르면 그 서버 기록은 넣지 않고, 누구 것인지 모르는 세션은 가려 둔다.
-  const shared = (rec.sources?.remote?.hosts || []).filter((h) => h.shared && h.needMark);
-  for (const h of shared) p.append(el('div', { class: 'note' },
-    '서버 ' + h.host + ' 계정은 여러 사람이 같이 쓰고 있어요(커밋 표시: ' + (h.labels || []).slice(0, 8).join(', ') + '). 누구 것인지 가릴 수 없어서 이 서버의 기록은 넣지 않았어요. ',
-    el('button', { class: 'del', onclick: () => { dayDlg.close(); $('#openSet').click(); } }, '설정에서 내 커밋 표시 적기')));
   if (rec.summaryError) p.append(el('div', { class: 'note' }, hhmm(rec.summaryError.at) + '에 정리하지 못했어요. ' + rec.summaryError.message));
   if (st.pending) {
     const ta = el('textarea', { placeholder: 'AI가 써 준 정리본을 여기에 붙여 넣으세요.' });
@@ -573,13 +567,15 @@ function renderMain() {
   const held = rec.sources?.remote?.held || [];
   if (held.length) {
     p.append(el('div', { class: 'sec' }, '서버에서 가려 둔 세션 ' + held.length + '개'));
-    p.append(el('p', { class: 'said' }, '여러 사람이 쓰는 서버 계정이라, 누가 한 세션인지 알 수 없는 것은 넣지 않았어요. 내 것이면 골라 주세요.'));
+    p.append(el('p', { class: 'said' }, '여러 사람이 쓰는 서버 계정이에요. 이 컴퓨터에서 연 세션만 넣고, 이미 끝나서 누가 열었는지 알 수 없는 세션은 넣지 않았어요. 내 것이면 골라 주세요.'));
     const claim = (h, mine) => act(mine ? '내 기록으로 가져오는 중이에요' : '빼는 중이에요', () => api('/api/claim', { d: st.sel, id: h.id, mine }));
     for (const h of (st.heldAll ? held : held.slice(0, 4))) p.append(el('div', { class: 'chk held' },
       el('div', {}, hhmm(h.first) + '~' + hhmm(h.last) + ' · 요청 ' + h.prompts + '번', el('small', {}, [h.host, h.hint].filter(Boolean).join(' · '))),
       el('button', { class: 'btn', onclick: () => claim(h, true) }, '내 것'), el('button', { class: 'del', onclick: () => claim(h, false) }, '아님')));
     if (!st.heldAll && held.length > 4) p.append(el('button', { class: 'more', onclick: () => { st.heldAll = true; renderMain(); } }, '나머지 ' + (held.length - 4) + '개 보기'));
   }
+  const others = (rec.sources?.remote?.hosts || []).reduce((n, h) => n + (h.others || 0), 0);
+  if (others) p.append(el('p', { class: 'said' }, '같은 서버 계정에서 다른 사람이 연 세션 ' + others + '개는 넣지 않았어요.'));
   // 확인할 것: 세션이 실제로 돌린 명령과 AI의 말을 맞춰 보고, 사람이 한 번 볼 것만 추린다.
   const rv = st.work?.review;
   const cks = tasksAll().flatMap((t) => (t.checks || []).map((c) => ({ ...c, task: t }))).sort((a, b) => b.sev - a.sev || a.t - b.t);
@@ -867,7 +863,6 @@ $('#openSet').onclick = async () => {
   $('#sAi').value = c.summarizer; $('#sDetail').value = c.detail; $('#sEx').value = (c.browser.excludeDomains || []).join('\n');
   $('#sExtra').value = c.extra || ''; $('#sKeep').value = String(c.keepDays || 0);
   $('#sRemotes').value = (c.remotes || []).join('\n'); $('#sRemoteOut').replaceChildren();
-  $('#sMarks').value = (c.remoteMarks || []).join(', ');
   $('#sUsage').textContent = '';
   api('/api/usage').then((u) => { $('#sUsage').textContent = '지금 ' + u.days + '일치 기록이 ' + (u.bytes < 1048576 ? Math.max(1, Math.round(u.bytes / 1024)) + 'KB' : (u.bytes / 1048576).toFixed(1) + 'MB') + '를 쓰고 있어요.'; }).catch(() => {});
   dlg.dataset.browser = JSON.stringify(c.browser);
@@ -893,7 +888,7 @@ $('#setSave').onclick = async () => {
   const browser = JSON.parse(dlg.dataset.browser || '{}');
   browser.excludeDomains = $('#sEx').value.split('\n').map((s) => s.trim().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')).filter(Boolean);
   Object.assign(browser, pickedOf($('#sProfs')) || {});
-  await api('/api/config', { worker: $('#sWorker').value, dayStartsAt: Number($('#sStart').value), summarizeAt: $('#sAt').value, summarizer: $('#sAi').value, detail: $('#sDetail').value, extra: $('#sExtra').value, keepDays: Number($('#sKeep').value), browser, remotes: remotesOf(), remoteMarks: $('#sMarks').value.split(/[,\s]+/).filter(Boolean) });
+  await api('/api/config', { worker: $('#sWorker').value, dayStartsAt: Number($('#sStart').value), summarizeAt: $('#sAt').value, summarizer: $('#sAi').value, detail: $('#sDetail').value, extra: $('#sExtra').value, keepDays: Number($('#sKeep').value), browser, remotes: remotesOf() });
   dlg.close(); toast('저장했어요'); loadMonth();
 };
 

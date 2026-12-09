@@ -156,10 +156,6 @@ export function serve(cfg0 = loadConfig()) {
         const body = await readBody(req);
         if (url.pathname === '/api/config') {
           const next = saveConfig(body);
-          // 내 표시를 바꿨으면 지난 7일을 다시 모은다. 서버에서 읽어 온 기록 가운데 내 것만 남는다.
-          if (JSON.stringify(next.remoteMarks) !== JSON.stringify(cfg.remoteMarks ?? []) && next.remotes.length) {
-            for (const d of [today(next.dayStartsAt), ...backDays(next, 7)]) { const rec = readDay(d); if (rec && !rec.trimmed) queue(() => collectDay(d, next)).catch(() => {}); }
-          }
           return json(res, 200, next);
         }
         if (url.pathname === '/api/remotes') return json(res, 200, { hosts: await checkRemotes(Array.isArray(body.hosts) ? body.hosts.filter((h) => typeof h === 'string') : []) });
@@ -212,7 +208,7 @@ export function serve(cfg0 = loadConfig()) {
         for (const d of backDays(cfg, 7)) {
           let rec = readDay(d);
           // 없는 날은 모으고, 예전 방식으로 모은 날은 한 번 다시 모은다(지시마다 고친 파일, 일한 시간, 돌린 명령과 결과가 새 방식부터 남는다).
-          if (!rec || (!rec.trimmed && (rec.v ?? 1) < 4)) rec = await queue(() => collectDay(d, cfg));
+          if (!rec || (!rec.trimmed && (rec.v ?? 1) < 5)) rec = await queue(() => collectDay(d, cfg));
           if (auto(cfg) && !rec.summary && !rec.summaryError && !rec.trimmed && hasMaterial(rec)) { try { await doSummarize(d, cfg); } catch { /* 까닭은 그날 기록에 남는다 */ } }
         }
         pruneCache(backDays(cfg, 1)[0]); // 모으기용 임시 파일은 어제와 오늘 것만 남긴다

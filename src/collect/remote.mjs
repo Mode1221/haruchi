@@ -6,6 +6,7 @@ import { posix } from 'node:path';
 import { HOST_OK } from '../config.mjs';
 import { blank, eachLine, feed, settle, utcDates } from './claude-code.mjs';
 import { statOf } from './git.mjs';
+import { localLogins, readWho, WHO_SCRIPT } from './whose.mjs';
 
 const SSH = ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=15', '-o', 'Compression=yes'];
 const FILE = Buffer.from('@@haruchi-file ');
@@ -143,7 +144,18 @@ export function readCommits(text, host, { start, end }) {
 
 const clean = (d) => typeof d === 'string' && d.startsWith('/') && d.length < 400 && !/[\u0000-\u001f]/.test(d);
 
-async function one(host, { start, end, wantSessions, wantCommits }) {
+// 지금 서버에서 돌고 있는 세션이 이 컴퓨터의 접속에서 열렸는지. 알아내지 못하면 null.
+async function whoOn(host, local) {
+  if (!local) return null;
+  const a = ssh(host, WHO_SCRIPT, 30e3);
+  let text = '';
+  try { for await (const chunk of a.out) { if (text.length < 4e6) text += chunk; } } catch { return null; }
+  await a.done;
+  const late = (Date.now() - local.at) / 1000;
+  try { return readWho(text, (local.by.get(host) ?? []).map((age) => age + late)); } catch { return null; }
+}
+
+async function one(host, { start, end, wantSessions, wantCommits, local }) {
   const a = ssh(host, sessionScript(start, utcDates(start, end, true)));
   let got;
   try { got = await readSessions(a.out, host, { start, end }); } catch { got = { reached: false, found: [], sessions: [] }; }
@@ -166,17 +178,19 @@ async function one(host, { start, end, wantSessions, wantCommits }) {
     for (const f of s.files) { const name = dirs.get(posix.dirname(f)); if (name) votes.set(name, (votes.get(name) ?? 0) + 1); }
     s.project = [...votes.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] || dirs.get(s.cwd) || posix.basename(s.cwd || '') || '기타';
   }
-  return { host, ok: true, error: '', sessions, found: got.found, commits: wantCommits ? commits : [] };
+  return { host, ok: true, error: '', sessions, found: got.found, commits: wantCommits ? commits : [], who: await whoOn(host, local) };
 }
 
 export async function collectRemote({ start, end, hosts = [], wantSessions = true, wantCommits = true }) {
   const list = hosts.filter((h) => HOST_OK.test(h));
-  const results = await Promise.all(list.map((h) => one(h, { start, end, wantSessions, wantCommits }).catch((e) => ({ host: h, ok: false, error: why(String(e?.message ?? e)), sessions: [], found: [], commits: [] }))));
+  const local = list.length ? await localLogins(list).catch(() => null) : null; // 내 ssh 를 띄우기 전에 본다
+  const results = await Promise.all(list.map((h) => one(h, { start, end, wantSessions, wantCommits, local }).catch((e) => ({ host: h, ok: false, error: why(String(e?.message ?? e)), sessions: [], found: [], commits: [] }))));
   return {
     sessions: results.flatMap((r) => r.sessions),
     found: results.flatMap((r) => r.found),
     commits: results.flatMap((r) => r.commits),
     hosts: results.map((r) => ({ host: r.host, ok: r.ok, error: r.error, sessions: r.sessions.length, commits: r.commits.length })),
+    who: Object.fromEntries(results.filter((r) => r.who).map((r) => [r.host, r.who])),
   };
 }
 

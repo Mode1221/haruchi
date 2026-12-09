@@ -51,11 +51,41 @@ test('여럿이 쓰는 서버 계정: 내 표시의 커밋과 그 커밋을 만�
   assert.equal(next.held.length, 0);
 });
 
-test('내 표시를 아직 적지 않았으면 여럿이 쓰는 서버의 기록은 하나도 넣지 않는다', () => {
+test('누가 열었는지도 내 표시도 모르면 여럿이 쓰는 서버의 기록은 하나도 넣지 않고 가려 둔다', () => {
   const r = sift({ sessions: [session('a', 10, '1a2b3c4d', '로그인'), session('b', 14, '', '질문')], commits: [commit('1a2b3c4d', 10, '로그인 - JSH'), commit('9f8e7d6c', 11, '과금 - KSH')] }, { known: {} });
   assert.equal(r.sessions.length, 0);
   assert.equal(r.commits.length, 0);
-  assert.deepEqual(r.held.map((h) => h.id), ['b']);
+  assert.deepEqual(r.held.map((h) => h.id), ['a', 'b']);
+  assert.equal(r.others, 0);
+});
+
+test('이 컴퓨터에서 연 세션은 내 것, 다른 접속에서 연 세션은 남의 것. 내 표시는 거기서 알아낸다', () => {
+  const sessions = [
+    session('mine', 10, '1a2b3c4d', '로그인 고쳐 줘'),
+    session('theirs', 11, '9f8e7d6c', '과금 계획 세워 줘'),
+    session('quiet', 12, '', '커밋 없이 물어본 것'),
+    session('ended', 14, '', '이미 끝난 세션'),
+  ];
+  const commits = [commit('1a2b3c4d', 10, '로그인 수정 - JSH'), commit('9f8e7d6c', 11, '과금 작업중 - KSH'), commit('77777777', 16, '손으로 올린 것 - JSH')];
+  const known = {};
+  const r = sift({ sessions, commits }, { known, who: { me: ['mine', 'quiet'], other: ['theirs'] } });
+  assert.deepEqual(r.sessions.map((s) => s.id), ['mine', 'quiet']);
+  assert.deepEqual(r.commits.map((c) => c.hash), ['1a2b3c4d', '77777777']); // 내 세션이 만든 커밋의 표시(JSH)가 내 표시가 된다
+  assert.deepEqual(r.held.map((h) => h.id), ['ended']);
+  assert.equal(r.others, 1);
+  assert.deepEqual(known.marks, { me: ['JSH'], other: ['KSH'] });
+
+  // 다음 날: 세션이 끝나 접속으로는 알 수 없어도, 알아 둔 것으로 가른다. 남의 접속에서 다시 보여도 내 것은 내 것이다.
+  const next = sift({ sessions: [session('mine', 10, '', '이어서'), session('theirs', 11, '', '이어서'), session('old', 12, 'aaaa1111', '예전 내 세션')], commits: [commit('aaaa1111', 12, '예전 것 - JSH')] }, { known, who: { me: [], other: ['mine'] } });
+  assert.deepEqual(next.sessions.map((s) => s.id), ['mine', 'old']);
+  assert.equal(next.held.length, 0);
+});
+
+test('커밋 표시가 하나뿐이어도 다른 접속에서 연 세션이 보이면 여럿이 쓰는 서버다', () => {
+  const r = sift({ sessions: [session('a', 10, '', '내 일'), session('b', 11, '', '남의 일')], commits: [] }, { known: {}, who: { me: ['a'], other: ['b'] } });
+  assert.equal(r.shared, true);
+  assert.deepEqual(r.sessions.map((s) => s.id), ['a']);
+  assert.equal(r.others, 1);
 });
 
 test('손으로 고른 것이 먼저다: 내 것, 내 것 아님', () => {
@@ -67,9 +97,9 @@ test('손으로 고른 것이 먼저다: 내 것, 내 것 아님', () => {
 });
 
 test('전에 모아 둔 기록에서 남의 것을 가려낸다', () => {
-  const known = { labels: ['JSH', 'KSH'], sessions: { mine: 'JSH', theirs: 'KSH' } };
+  const known = { labels: ['JSH', 'KSH'], sessions: { mine: 'JSH', theirs: 'KSH' }, seen: { here: 'me', there: 'other' } };
   const who = mineOn(known, { mine: ['JSH'] });
-  assert.deepEqual(['mine', 'theirs', 'nobody'].map((id) => who.session({ id })), [true, false, false]);
+  assert.deepEqual(['mine', 'theirs', 'nobody', 'here', 'there'].map((id) => who.session({ id })), [true, false, false, true, false]);
   assert.deepEqual([who.commit({ subject: 'a - JSH' }), who.commit({ subject: 'b - KSH' })], [true, false]);
   assert.equal(mineOn(undefined, {}).session({ id: 'x' }), true); // 여럿이 쓰는 서버로 드러난 적이 없으면 모두 둔다
 });

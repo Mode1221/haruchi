@@ -32,18 +32,19 @@ export async function collectDay(day, cfg = loadConfig(), onStep = () => {}) {
   const remote = useRemote
     ? await collectRemote({ ...range, hosts: cfg.remotes, wantSessions: cfg.sources.claudeCode, wantCommits: cfg.sources.git })
     : null;
-  // 여럿이 같은 계정을 쓰는 서버에서는 내 것만 남긴다. 누구 것인지 모르는 세션은 내용을 버리고 가려 둔 목록에만 적는다.
+  // 여럿이 같은 계정을 쓰는 서버에서는 내 것만 남긴다. 이 컴퓨터의 접속에서 열린 세션과, 그 세션이 만든 커밋의 표시로 가른다.
+  // 누구 것인지 모르는 세션은 내용을 버리고 가려 둔 목록에만 적는다.
   const owners = useRemote ? loadOwners() : {};
   const whose = { mine: cfg.remoteMarks ?? [], yes: cfg.remoteMine ?? [], no: cfg.remoteNotMine ?? [] };
   if (remote) {
     const held = [];
     for (const h of remote.hosts.filter((x) => x.ok)) {
       const mineOf = (list) => list.filter((x) => x.host === h.host);
-      const r = sift({ sessions: mineOf(remote.sessions), commits: mineOf(remote.commits) }, { ...whose, known: (owners[h.host] ??= {}) });
+      const r = sift({ sessions: mineOf(remote.sessions), commits: mineOf(remote.commits) }, { ...whose, known: (owners[h.host] ??= {}), who: remote.who?.[h.host] });
       if (!r.shared) continue;
       remote.sessions = [...remote.sessions.filter((s) => s.host !== h.host), ...r.sessions];
       remote.commits = [...remote.commits.filter((c) => c.host !== h.host), ...r.commits].sort((a, b) => a.t - b.t);
-      Object.assign(h, { shared: true, labels: r.labels, sessions: r.sessions.length, commits: r.commits.length, held: r.held.length, needMark: !whose.mine.length });
+      Object.assign(h, { shared: true, sessions: r.sessions.length, commits: r.commits.length, held: r.held.length, others: r.others });
       held.push(...r.held);
     }
     saveOwners(owners);
@@ -77,7 +78,7 @@ export async function collectDay(day, cfg = loadConfig(), onStep = () => {}) {
     ? await collectBrowser({ ...range, accounts: cfg.browser.accounts ?? [], profileIds: cfg.browser.profiles ?? [], excludeDomains: cfg.browser.excludeDomains })
     : { available: false, searches: [], pages: [], profiles: [] };
   const prev = readDay(day);
-  const rec = redactDeep(tagProjects({ v: 4, day, worker: cfg.worker, range: { start: start.getTime(), end: end.getTime() }, collectedAt: Date.now(), sources }));
+  const rec = redactDeep(tagProjects({ v: 5, day, worker: cfg.worker, range: { start: start.getTime(), end: end.getTime() }, collectedAt: Date.now(), sources }));
   if (prev?.summary) rec.summary = prev.summary; // 다시 모아도 정리본은 남긴다
   if (prev?.summaryError) rec.summaryError = prev.summaryError;
   writeDay(rec);
