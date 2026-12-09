@@ -47,7 +47,11 @@ function Install-Haruchi {
       $parts = $line.Trim() -split '\s+'
       $zip = Join-Path $tmp $parts[1]
       Invoke-WebRequest -UseBasicParsing "https://nodejs.org/dist/$nodeLine/$($parts[1])" -OutFile $zip
-      if ((Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower() -ne $parts[0]) { throw 'The Node download is damaged (checksum mismatch). Please try again.' }
+      # .NET directly: Get-FileHash is missing when Windows PowerShell is started from inside PowerShell 7.
+      $sha = [Security.Cryptography.SHA256]::Create()
+      $stream = [IO.File]::OpenRead($zip)
+      try { $got = -join ($sha.ComputeHash($stream) | ForEach-Object { $_.ToString('x2') }) } finally { $stream.Dispose(); $sha.Dispose() }
+      if ($got -ne $parts[0]) { throw 'The Node download is damaged (checksum mismatch). Please try again.' }
       if (Test-Path $own) { Remove-Item -Recurse -Force $own }
       New-Item -ItemType Directory -Force -Path $own | Out-Null
       & $tar -xf $zip -C $own --strip-components=1
