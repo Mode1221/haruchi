@@ -13,7 +13,7 @@ const ROOT = process.env.CLAUDE_CONFIG_DIR
   ? join(process.env.CLAUDE_CONFIG_DIR, 'projects')
   : join(homedir(), '.claude', 'projects');
 
-const CACHE_VERSION = 4;
+const CACHE_VERSION = 5;
 // git commit 을 돌린 명령의 결과에 찍힌 16진수 낱말("[main 1a2b3c4] 제목", "6909efe..78f1793", rev-parse 가 찍은 번호).
 // 그날 커밋 번호와 앞자리가 맞는 것만 나중에 쓰므로, 여기서는 후보를 모아 두기만 한다.
 const HEX = /\b[0-9a-f]{7,40}\b/g;

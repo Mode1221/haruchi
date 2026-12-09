@@ -16,7 +16,9 @@ const TEST = re([
   '\\b(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?[\\w:-]*(?:test|spec|e2e|smoke|check|verify|lint|typecheck)[\\w:-]*',
   '\\bnode\\b~\\s--test\\b',
   '\\bnode\\b~\\b(?:test|tests|smoke|spec)[\\w./\\\\-]*\\.(?:m?js|ts)\\b',
-  '\\b(?:pytest|vitest|jest|mocha|phpunit|rspec|ctest|tox)\\b',
+  '\\b(?:pytest|vitest|jest|mocha|phpunit|pest|rspec|ctest|tox)\\b',
+  // 시험 파일을 바로 돌린 것: php tests/judge_test.php, python test_x.py, bash scripts/smoke.sh
+  '\\b(?:php|python\\d?|ruby|bash|sh|deno|bun|tsx|ts-node)\\b(?!\\s+-l\\b)~[\\w./\\\\-]*(?:tests?|spec|smoke)[\\w./\\\\-]*\\.(?:php|py|rb|sh|m?js|ts)\\b',
   '\\bpython\\d?\\s+-m\\s+(?:pytest|unittest)\\b',
   '\\b(?:go|cargo|dotnet|mvn|gradle|gradlew|swift|flutter|deno|mix)\\b~\\btest\\b',
   '\\bplaywright\\s+test\\b',
@@ -91,7 +93,7 @@ export function outcome(k, isError, text) {
 export const isCode = (file) => !/\.(?:md|mdx|txt|rst|png|jpe?g|gif|webp|svg|csv|log)$/i.test(file) && !/[\\/](?:te?mp|scratchpad|memory)[\\/]/i.test(file);
 
 // AI 가 답에서 "했다"고 한 말. 하겠다는 말, 조건, 물음은 빼고 끝난 일로 말한 것만 잡는다.
-const AFTER_NO = '(?!\\s*(?:하면|하는지|할|하지|못|시키|해야|하도록|되면|되는지|여부|한다면|했는지|후|한\\s?뒤|한\\s?다음|하는\\s?대로|까지|\\?))';
+const AFTER_NO = '(?!\\s*(?:하면|하는지|할|하지|못|시키|해야|하도록|되면|되는지|여부|한다면|했는지|해도|하더라도|했더라도|한다고|후|한\\s?뒤|한\\s?다음|하는\\s?대로|까지|\\?))';
 const DONE = '(?:까지|도|를|은|는|가)?\\s*(?:했|됐|되었|완료|마쳤|끝났|끝냈|해\\s?뒀|해\\s?두었)(?!는지|나요|을까|다면|는가|으면|던|다고|다는|을\\s?때|더라도)';
 // 같은 줄에서 아직 안 된 것을 함께 말했으면("이건 통과했고 저건 고치는 중") 끝났다는 말로 치지 않는다.
 const PARTIAL = /실패|틀리|틀려|깨졌|깨지|고치는 중|고치고 있|맞추고 있|안 돼|안 됐|막혔|남았|남은|나머지|빼고|제외|\bfail|\bbroken|\bexcept\b|\bbut\b/i;

@@ -12,6 +12,8 @@ const kinds = (cmd) => actsOf(cmd).map((a) => a.k).join('');
 test('명령을 종류로 가른다: 글로 들어 있는 것은 돌린 명령이 아니다', () => {
   assert.equal(kinds('npm test 2>&1 | tail -3'), 't');
   assert.equal(kinds('node --test test/'), 't');
+  assert.equal(kinds('php tests/judge_test.php'), 't');
+  assert.equal(kinds('php -l tests/judge_test.php'), '');
   assert.equal(kinds('git add -A && git commit -m "x" && git push origin main'), 'cp');
   assert.equal(kinds('git commit --no-verify -m a'), 'cn');
   assert.equal(kinds('npx wrangler deploy'), 'd');
@@ -50,6 +52,7 @@ test('끝난 일로 말한 것만 잡는다: 하겠다는 말, 조건, 물음, �
   assert.equal(said('All 12 tests pass now.'), 't');
   assert.equal(said('커밋하고 푸시했어요. 배포까지 마쳤어요.'), 'pd');
   assert.equal(said('시험이 통과하면 푸시할게요'), '');
+  assert.equal(said('이 테스트가 통과해도 회색이 계속 날 수 있습니다.'), '');
   assert.equal(said('아직 푸시는 안 했어요'), '');
   assert.equal(said('Committed locally; nothing is pushed.'), '');
   assert.equal(said('Once tests pass, I will push'), '');
