@@ -176,6 +176,13 @@ await step('브라우저 프로필 고르기', async () => {
   must(saved.browser?.profiles?.includes(profileId), '설정이 저장되지 않았어요.');
 });
 
+// 의견 보내기: 빈 글은 밖으로 나가지 않고 여기서 막힌다(시험에서 진짜 의견을 보내지는 않는다).
+await step('의견 보내기는 빈 글을 보내지 않음', async () => {
+  const r = await fetch(`${BASE}/api/feedback`, { method: 'POST', headers: keyed, body: JSON.stringify({ text: '   ' }) });
+  const j = await r.json();
+  must(r.status === 500 && /보낼 글/.test(j.error ?? ''), `응답 ${r.status}: ${JSON.stringify(j)}`);
+});
+
 // ---- 모으기 ----
 let day = '';
 await step('기록 모으기', async () => {

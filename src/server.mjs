@@ -160,6 +160,7 @@ export function serve(cfg0 = loadConfig()) {
           return json(res, 200, next);
         }
         if (url.pathname === '/api/remotes') return json(res, 200, { hosts: await checkRemotes(Array.isArray(body.hosts) ? body.hosts.filter((h) => typeof h === 'string') : []) });
+        if (url.pathname === '/api/feedback') return json(res, 200, await sendFeedback(body.text, VERSION));
         if (url.pathname === '/api/quit') { json(res, 200, { ok: true }); setTimeout(() => process.exit(0), 100); return; }
         if (url.pathname === '/api/code') {
           for (const [k, v] of codes) if (v < Date.now()) codes.delete(k);
@@ -175,7 +176,6 @@ export function serve(cfg0 = loadConfig()) {
           return json(res, 200, { rec: await doCollect(body.d, saveConfig({ claim: { id: body.id, mine: body.mine === true } })) });
         }
         if (url.pathname === '/api/summarize') return json(res, 200, await doSummarize(body.d, cfg));
-        if (url.pathname === '/api/feedback') return json(res, 200, await sendFeedback(body.text, VERSION));
         if (url.pathname === '/api/delete') return json(res, 200, { deleted: deleteDay(body.d) });
         if (url.pathname === '/api/summary') {
           if (typeof body.text !== 'string' || !body.text.trim()) return json(res, 400, { error: 'empty' });
