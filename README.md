@@ -225,6 +225,10 @@ npm test
 
 README의 화면은 예시 기록으로 찍어요. 화면을 바꿨으면 `node fixtures/shots.mjs`로 다시 찍어요(Edge나 Chrome 필요, 실제 기록은 읽지 않아요).
 
+## 의견 보내기
+
+캘린더 위쪽의 "의견 보내기"를 누르면 GitHub 이슈 쓰기 화면이 열려요. 버전과 운영체제만 미리 적혀 있고, 하루치가 대신 보내는 것은 없어요. 설치가 안 될 때도 여기에 적어 주세요: [이슈 쓰기](https://github.com/Mode1221/haruchi/issues/new)
+
 ## 라이선스
 
 MIT. 누구나 쓰고, 고치고, 다시 나눠도 돼요. [LICENSE](LICENSE)
