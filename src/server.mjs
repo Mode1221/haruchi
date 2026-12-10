@@ -15,6 +15,7 @@ import { tasksOf } from './tasks.mjs';
 import { carryOver } from './carry.mjs';
 import { headerOf, summarize } from './summarize.mjs';
 import { search } from './search.mjs';
+import { sendFeedback } from './feedback.mjs';
 
 const UI = fileURLToPath(new URL('./ui.html', import.meta.url));
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -174,6 +175,7 @@ export function serve(cfg0 = loadConfig()) {
           return json(res, 200, { rec: await doCollect(body.d, saveConfig({ claim: { id: body.id, mine: body.mine === true } })) });
         }
         if (url.pathname === '/api/summarize') return json(res, 200, await doSummarize(body.d, cfg));
+        if (url.pathname === '/api/feedback') return json(res, 200, await sendFeedback(body.text, VERSION));
         if (url.pathname === '/api/delete') return json(res, 200, { deleted: deleteDay(body.d) });
         if (url.pathname === '/api/summary') {
           if (typeof body.text !== 'string' || !body.text.trim()) return json(res, 400, { error: 'empty' });

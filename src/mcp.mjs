@@ -47,7 +47,7 @@ export function runMcp() {
     if (m.id === undefined || m.id === null) return; // 알림에는 답하지 않는다
     const ok = (result) => send({ jsonrpc: '2.0', id: m.id, result });
     try {
-      if (m.method === 'initialize') return ok({ protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'haruchi', version: '0.14.0' } });
+      if (m.method === 'initialize') return ok({ protocolVersion: m.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'haruchi', version: '0.14.2' } });
       if (m.method === 'ping') return ok({});
       if (m.method === 'tools/list') return ok({ tools: TOOLS });
       if (m.method === 'tools/call') {
