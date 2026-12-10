@@ -166,6 +166,8 @@ Claude Code는 대화 기록을 자기가 돌아가는 컴퓨터에 남겨요. S
 
 **밖으로 나가는 것은 하나예요.** 정리할 때 추린 기록(1~2만 자)이 고른 AI로 가요. 요청에 적은 남의 이름이나 회사 내용은 그대로 실릴 수 있어요. 그 밖에는 아무것도 보내지 않고, 사용 통계도 모으지 않아요. 원격 서버를 설정했다면 그 서버에 SSH로 접속해 기록을 읽어 오는데, 이 컴퓨터의 기록을 서버로 보내지는 않아요.
 
+설치와 `update`는 GitHub 릴리스에 올린 묶음을 받아요. GitHub가 그 묶음을 받은 횟수를 세어 공개하고, 몇 번 설치됐는지는 그 숫자로만 봐요(`node fixtures/installs.mjs`). 누가 받았는지는 알 수 없고, 프로그램이 따로 보내는 것은 없어요.
+
 누가 볼 수 있나
 - 캘린더는 127.0.0.1 로만 열려서 다른 컴퓨터에서는 접속할 수 없어요.
 - 같은 컴퓨터의 다른 로그인 계정도 볼 수 없어요. 설치한 계정만 읽을 수 있는 열쇠 파일(`~/.haruchi/token`)이 있어야 화면과 기록을 내줘요. 브라우저에는 60초 동안 한 번만 쓸 수 있는 번호로 들어가서, 방문 기록에 열쇠가 남지 않아요.
@@ -221,7 +223,7 @@ mcp                              AI 세션이 붙는 연결
 npm test
 ```
 
-올릴 때마다 GitHub Actions가 Windows, macOS, Linux에서 이 시험을 돌리고, 위의 한 줄 설치부터 `uninstall`까지를 실제로 해 봐요([check.yml](.github/workflows/check.yml)).
+올릴 때마다 GitHub Actions가 Windows, macOS, Linux에서 이 시험을 돌리고, 위의 한 줄 설치부터 `uninstall`까지를 실제로 해 봐요([check.yml](.github/workflows/check.yml)). 모두 통과한 버전만 릴리스로 올라가고, 설치와 `update`는 그 릴리스를 받아요.
 
 README의 화면은 예시 기록으로 찍어요. 화면을 바꿨으면 `node fixtures/shots.mjs`로 다시 찍어요(Edge나 Chrome 필요, 실제 기록은 읽지 않아요).
 

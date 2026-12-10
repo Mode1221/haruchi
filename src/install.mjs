@@ -139,10 +139,22 @@ function slugOf(dir) {
   return m ? `${m[1]}/${m[2]}` : '';
 }
 
-async function download(slug) {
+// 받아 올 곳. 처음 설치(install)와 새 버전 받기(update)는 릴리스에 올린 묶음을 받는다.
+// 릴리스에는 자동 검사를 통과한 버전만 올라가고, GitHub 가 묶음마다 받은 횟수를 세어 준다(하루치가 따로 보내는 것은 없다).
+// 릴리스가 없거나 못 받으면 main 의 코드를 받는다. 자동 검사(CI)와 HARUCHI_FROM=main 은 처음부터 main 을 받아서 횟수에 섞이지 않는다.
+export function sourcesOf(slug, kind, env = process.env) {
+  const main = `https://codeload.github.com/${slug}/tar.gz/refs/heads/main`;
+  return env.CI || env.HARUCHI_FROM === 'main' ? [main] : [`https://github.com/${slug}/releases/latest/download/haruchi-${kind}.tgz`, main];
+}
+
+async function download(slug, kind) {
   if (!slug) throw new Error('받아 올 곳이 적혀 있지 않아요.');
-  const res = await fetch(`https://codeload.github.com/${slug}/tar.gz/refs/heads/main`, { signal: AbortSignal.timeout(30000) });
-  if (!res.ok) throw new Error(`새 버전을 받지 못했어요 (${res.status}).`);
+  let res = null;
+  for (const url of sourcesOf(slug, kind)) {
+    try { res = await fetch(url, { signal: AbortSignal.timeout(30000) }); } catch { res = null; }
+    if (res?.ok) break;
+  }
+  if (!res?.ok) throw new Error(`새 버전을 받지 못했어요 (${res?.status ?? '연결 안 됨'}).`);
   const tmp = mkdtempSync(join(tmpdir(), 'haruchi-'));
   const tgz = join(tmp, 'app.tgz');
   const out = join(tmp, 'x');
@@ -174,7 +186,8 @@ export async function install({ here = false, open = true } = {}) {
     // 가장 새 것을 받아 본다. 못 받으면(인터넷 없음, 비공개 저장소) 지금 가진 것을 쓴다.
     let src = SELF;
     let cleanup = () => {};
-    try { const d = await download(slugOf(SELF)); src = d.dir; cleanup = d.cleanup; } catch { /* 지금 가진 것으로 */ }
+    // 이미 깔려 있는 컴퓨터에 다시 설치하는 것은 새 버전 받기로 센다.
+    try { const d = await download(slugOf(SELF), existsSync(scriptOf(APP_DIR)) ? 'update' : 'install'); src = d.dir; cleanup = d.cleanup; } catch { /* 지금 가진 것으로 */ }
     copyApp(src);
     cleanup();
     dir = APP_DIR;
@@ -210,7 +223,7 @@ export async function uninstall() {
 export async function update() {
   if (SELF !== APP_DIR) return ['여기는 설치된 자리가 아니에요. 이 폴더의 코드를 직접 고치거나 git pull 로 받으면 돼요.'];
   const before = versionOf(APP_DIR);
-  const d = await download(slugOf(APP_DIR));
+  const d = await download(slugOf(APP_DIR), 'update');
   await stop();
   copyApp(d.dir);
   d.cleanup();
