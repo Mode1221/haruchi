@@ -64,7 +64,10 @@ function Install-Haruchi {
     $tgz = Join-Path $tmp 'app.tgz'
     $src = Join-Path $tmp 'app'
     New-Item -ItemType Directory -Force -Path $src | Out-Null
-    Invoke-WebRequest -UseBasicParsing "https://codeload.github.com/$repo/tar.gz/refs/heads/main" -OutFile $tgz
+    # If HARUCHI_FROM holds a 40-character commit id, fetch that commit (used by the automated checks). Otherwise main.
+    $ref = 'refs/heads/main'
+    if ($env:HARUCHI_FROM -match '^[0-9a-f]{40}$') { $ref = $env:HARUCHI_FROM }
+    Invoke-WebRequest -UseBasicParsing "https://codeload.github.com/$repo/tar.gz/$ref" -OutFile $tgz
     & $tar -xzf $tgz -C $src --strip-components=1
     if ($LASTEXITCODE -ne 0) { throw 'Could not unpack haruchi.' }
 

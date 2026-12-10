@@ -59,6 +59,9 @@ fi
 echo "쓰는 Node: $NODE"
 
 mkdir -p "$TMP/app"
-curl -fsSL "https://codeload.github.com/$REPO/tar.gz/refs/heads/main" -o "$TMP/app.tgz"
+# HARUCHI_FROM 에 커밋 번호(40자)가 있으면 그 커밋을 받는다(자동 검사용). 보통은 main.
+REF="refs/heads/main"
+case "${HARUCHI_FROM:-}" in ""|*[!0-9a-f]*) ;; *) [ "${#HARUCHI_FROM}" -eq 40 ] && REF="$HARUCHI_FROM" ;; esac
+curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$REF" -o "$TMP/app.tgz"
 tar -xzf "$TMP/app.tgz" -C "$TMP/app" --strip-components=1
 "$NODE" --no-warnings "$TMP/app/bin/haruchi.mjs" install "$@"

@@ -7,6 +7,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 if (!process.env.CI) { console.error('CI 에서만 돌려요. 이 스크립트는 홈 폴더에 실제로 설치해요.'); process.exit(1); }
+// 검사할 바로 그 커밋을 설치한다. main 묶음은 올린 직후 예전 것이 나올 수 있다.
+if (/^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA ?? '')) process.env.HARUCHI_FROM = process.env.GITHUB_SHA;
 
 const OS = platform();
 const WIN = OS === 'win32';

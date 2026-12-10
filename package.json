@@ -1,6 +1,6 @@
 {
   "name": "haruchi",
-  "version": "0.14.3",
+  "version": "0.14.4",
   "license": "MIT",
   "description": "내 컴퓨터에 남은 흔적으로 하루 업무를 모아 캘린더에 정리한다",
   "type": "module",

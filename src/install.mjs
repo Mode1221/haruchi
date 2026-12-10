@@ -142,9 +142,12 @@ function slugOf(dir) {
 // 받아 올 곳. 처음 설치(install)와 새 버전 받기(update)는 릴리스에 올린 묶음을 받는다.
 // 릴리스에는 자동 검사를 통과한 버전만 올라가고, GitHub 가 묶음마다 받은 횟수를 세어 준다(하루치가 따로 보내는 것은 없다).
 // 릴리스가 없거나 못 받으면 main 의 코드를 받는다. 자동 검사(CI)와 HARUCHI_FROM=main 은 처음부터 main 을 받아서 횟수에 섞이지 않는다.
+// HARUCHI_FROM 에 커밋 번호(40자)를 적으면 바로 그 커밋을 받는다. main 묶음은 올린 뒤 몇 분 동안 예전 것이 나올 수 있어서, 자동 검사는 이것으로 검사할 커밋을 정확히 받는다.
 export function sourcesOf(slug, kind, env = process.env) {
   const main = `https://codeload.github.com/${slug}/tar.gz/refs/heads/main`;
-  return env.CI || env.HARUCHI_FROM === 'main' ? [main] : [`https://github.com/${slug}/releases/latest/download/haruchi-${kind}.tgz`, main];
+  const from = env.HARUCHI_FROM ?? '';
+  if (/^[0-9a-f]{40}$/.test(from)) return [`https://codeload.github.com/${slug}/tar.gz/${from}`, main];
+  return env.CI || from === 'main' ? [main] : [`https://github.com/${slug}/releases/latest/download/haruchi-${kind}.tgz`, main];
 }
 
 async function download(slug, kind) {
